@@ -1,0 +1,464 @@
+<?php
+require_once '../includes/auth.php';
+require_once '../includes/functions.php';
+require_once '../includes/db.php';
+requireLogin();
+if (isAdmin()) { header("Location: ../admin/dashboard.php"); exit(); }
+
+$userId = $_SESSION['user_id'];
+$includeChartJS = true;
+
+// Get selected time period
+$timePeriod = isset($_GET['period']) ? $_GET['period'] : 'week';
+
+// Get questions data based on time period
+$chartLabels = [];
+$questionData = [];
+
+switch($timePeriod) {
+    case 'day':
+        // Last 7 days
+        for ($i = 6; $i >= 0; $i--) {
+            $date = date('Y-m-d', strtotime("-{$i} days"));
+            $label = date('M j', strtotime($date));
+            
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND DATE(created_at) = ?");
+            $stmt->bind_param("is", $userId, $date);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+        
+    case 'month':
+        // Last 12 months
+        for ($i = 11; $i >= 0; $i--) {
+            $monthStart = date('Y-m-01', strtotime("-{$i} month"));
+            $monthEnd = date('Y-m-t', strtotime("-{$i} month"));
+            $label = date('M Y', strtotime($monthStart));
+            
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND created_at BETWEEN ? AND ?");
+            $endDate = $monthEnd . ' 23:59:59';
+            $stmt->bind_param("iss", $userId, $monthStart, $endDate);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+        
+    case 'year':
+        // Last 5 years
+        for ($i = 4; $i >= 0; $i--) {
+            $year = date('Y', strtotime("-{$i} year"));
+            $label = $year;
+            
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND YEAR(created_at) = ?");
+            $stmt->bind_param("ii", $userId, $year);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+        
+    case 'week':
+    default:
+        // Questions per week (last 8 weeks)
+        for ($i = 7; $i >= 0; $i--) {
+            $weekStart = date('Y-m-d', strtotime("-{$i} week monday"));
+            $weekEnd = date('Y-m-d', strtotime("-{$i} week sunday"));
+            $label = date('M j', strtotime($weekStart));
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND created_at BETWEEN ? AND ?");
+            $endDate = $weekEnd . ' 23:59:59';
+            $stmt->bind_param("iss", $userId, $weekStart, $endDate);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+}
+
+// Quiz scores
+$quizScores = [];
+$qStmt = $conn->prepare("SELECT title, score, total_questions, completed_at FROM quizzes WHERE user_id = ? AND status = 'completed' ORDER BY completed_at DESC LIMIT 10");
+$qStmt->bind_param("i", $userId);
+$qStmt->execute();
+$quizScores = $qStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Subject distribution
+$subjectDist = [];
+$sStmt = $conn->prepare("SELECT s.name, COUNT(*) as count FROM questions q JOIN subjects s ON q.subject_id = s.id WHERE q.user_id = ? GROUP BY s.id ORDER BY count DESC LIMIT 8");
+$sStmt->bind_param("i", $userId);
+$sStmt->execute();
+$subjectDist = $sStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Get additional stats
+$points = getUserPoints($userId);
+$totalQuestions = array_sum($questionData);
+$totalQuizzes = count($quizScores);
+
+// Calculate quiz averages
+$avgScore = 0;
+$totalScore = 0;
+$completedQuizzes = count($quizScores);
+if($completedQuizzes > 0) {
+    foreach($quizScores as $quiz) {
+        $totalScore += ($quiz['score'] / $quiz['total_questions']) * 100;
+    }
+    $avgScore = $totalScore / $completedQuizzes;
+}
+
+// Recent activity
+$recentActivity = [];
+$actStmt = $conn->prepare("SELECT q.question_text, q.created_at, s.name as subject_name FROM questions q LEFT JOIN subjects s ON q.subject_id = s.id WHERE q.user_id = ? ORDER BY q.created_at DESC LIMIT 5");
+$actStmt->bind_param("i", $userId);
+$actStmt->execute();
+$recentActivity = $actStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Quiz completion rate
+$quizCompletion = [];
+$qcStmt = $conn->prepare("SELECT status, COUNT(*) as count FROM quizzes WHERE user_id = ? GROUP BY status");
+$qcStmt->bind_param("i", $userId);
+$qcStmt->execute();
+$quizResults = $qcStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+$completed = 0;
+$pending = 0;
+foreach($quizResults as $result) {
+    if($result['status'] == 'completed') {
+        $completed = $result['count'];
+    } else {
+        $pending = $result['count'];
+    }
+}
+$completionRate = ($completed + $pending > 0) ? round(($completed / ($completed + $pending)) * 100, 1) : 0;
+
+$pageTitle = 'My Analytics - AI Learning Platform';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <?php include '../includes/head.php'; ?>
+    <style>
+        .loading-spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #667eea;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .stats-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .stats-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+        .period-selector {
+            cursor: pointer;
+            padding: 8px 16px;
+            border-radius: 20px;
+            background: #f1f5f9;
+            color: #475569;
+            transition: all 0.3s ease;
+        }
+        .period-selector.active {
+            background: #667eea;
+            color: white;
+        }
+        .period-selector:hover:not(.active) {
+            background: #e2e8f0;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <?php include '../includes/student_nav.php'; ?>
+
+    <div class="container mx-auto px-4 py-8">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
+            <div>
+                <h2 class="text-3xl font-bold text-gray-800"><i class="fas fa-chart-line text-blue-500 mr-2"></i>My Analytics</h2>
+                <p class="text-gray-600 mt-2">Track your learning progress and performance</p>
+            </div>
+            
+            <div class="mt-4 md:mt-0 flex space-x-2 bg-gray-100 p-2 rounded-full">
+                <div class="period-selector <?php echo $timePeriod === 'day' ? 'active' : ''; ?>" onclick="changeTimePeriod('day')">Daily</div>
+                <div class="period-selector <?php echo $timePeriod === 'week' ? 'active' : ''; ?>" onclick="changeTimePeriod('week')">Weekly</div>
+                <div class="period-selector <?php echo $timePeriod === 'month' ? 'active' : ''; ?>" onclick="changeTimePeriod('month')">Monthly</div>
+                <div class="period-selector <?php echo $timePeriod === 'year' ? 'active' : ''; ?>" onclick="changeTimePeriod('year')">Yearly</div>
+            </div>
+        </div>
+
+        <!-- Stats Row -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-xl p-4 text-center stats-card">
+                <p class="text-3xl font-bold"><?php echo $totalQuestions; ?></p>
+                <p class="text-blue-100 text-sm">Questions Asked</p>
+            </div>
+            <div class="bg-gradient-to-br from-green-500 to-green-600 text-white rounded-xl p-4 text-center stats-card">
+                <p class="text-3xl font-bold"><?php echo $totalQuizzes; ?></p>
+                <p class="text-green-100 text-sm">Quizzes Taken</p>
+            </div>
+            <div class="bg-gradient-to-br from-purple-500 to-purple-600 text-white rounded-xl p-4 text-center stats-card">
+                <p class="text-3xl font-bold"><?php echo $points['points'] ?? 0; ?></p>
+                <p class="text-purple-100 text-sm">Points Earned</p>
+            </div>
+            <div class="bg-gradient-to-br from-orange-500 to-orange-600 text-white rounded-xl p-4 text-center stats-card">
+                <p class="text-3xl font-bold"><?php echo $points['streak_days'] ?? 0; ?></p>
+                <p class="text-orange-100 text-sm">Day Streak</p>
+            </div>
+        </div>
+
+        <!-- Additional Stats Row -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white rounded-xl p-4 text-center shadow-md stats-card border border-gray-100">
+                <p class="text-2xl font-bold text-green-600"><?php echo round($avgScore, 1); ?>%</p>
+                <p class="text-gray-600 text-sm">Avg. Score</p>
+            </div>
+            <div class="bg-white rounded-xl p-4 text-center shadow-md stats-card border border-gray-100">
+                <p class="text-2xl font-bold text-blue-600"><?php echo $completionRate; ?>%</p>
+                <p class="text-gray-600 text-sm">Quiz Completion</p>
+            </div>
+            <div class="bg-white rounded-xl p-4 text-center shadow-md stats-card border border-gray-100">
+                <p class="text-2xl font-bold text-purple-600"><?php echo $points['level'] ?? 1; ?></p>
+                <p class="text-gray-600 text-sm">Level</p>
+            </div>
+            <div class="bg-white rounded-xl p-4 text-center shadow-md stats-card border border-gray-100">
+                <p class="text-2xl font-bold text-red-600"><?php echo count($subjectDist); ?></p>
+                <p class="text-gray-600 text-sm">Subjects Studied</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Questions per Period -->
+            <div class="bg-white rounded-2xl shadow-lg p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-gray-800">Questions Per <?php 
+                        switch($timePeriod) {
+                            case 'day': echo 'Day'; break;
+                            case 'week': echo 'Week'; break;
+                            case 'month': echo 'Month'; break;
+                            case 'year': echo 'Year'; break;
+                            default: echo 'Week';
+                        }
+                    ?></h3>
+                    <span class="text-sm text-gray-500"><?php echo ucfirst($timePeriod); ?> View</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="weeklyChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Subject Distribution -->
+            <div class="bg-white rounded-2xl shadow-lg p-6">
+                <h3 class="font-bold text-gray-800 mb-4">Subject Distribution</h3>
+                <div class="chart-container">
+                    <canvas id="subjectChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Quiz Scores -->
+            <div class="bg-white rounded-2xl shadow-lg p-6 lg:col-span-2">
+                <h3 class="font-bold text-gray-800 mb-4">Recent Quiz Scores</h3>
+                <?php if (count($quizScores) > 0): ?>
+                <div class="chart-container">
+                    <canvas id="quizChart"></canvas>
+                </div>
+                <?php else: ?>
+                <p class="text-gray-500 text-center py-8">No quiz data yet. Take a quiz to see your scores!</p>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Recent Activity Section -->
+        <div class="bg-white rounded-2xl shadow-lg p-6 mt-6">
+            <h3 class="font-bold text-gray-800 mb-4">Recent Activity</h3>
+            <?php if (!empty($recentActivity)): ?>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Question</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Subject</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        <?php foreach($recentActivity as $activity): ?>
+                        <tr>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 max-w-xs truncate" title="<?php echo htmlspecialchars($activity['question_text']); ?>">
+                                <?php echo htmlspecialchars(substr($activity['question_text'], 0, 50)) . (strlen($activity['question_text']) > 50 ? '...' : ''); ?>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                <?php echo htmlspecialchars($activity['subject_name'] ?? 'N/A'); ?>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                <?php echo date('M j, Y g:i A', strtotime($activity['created_at'])); ?>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php else: ?>
+            <p class="text-gray-500 text-center py-8">No recent activity yet. Start asking questions to see your learning journey here!</p>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php include '../includes/footer.php'; ?>
+
+    <script>
+    // Function to change time period
+    function changeTimePeriod(period) {
+        window.location.href = '?period=' + period;
+    }
+    
+    // Weekly Chart
+    new Chart(document.getElementById('weeklyChart'), {
+        type: 'line',
+        data: {
+            labels: <?php echo json_encode($chartLabels); ?>,
+            datasets: [{
+                label: 'Questions Asked',
+                data: <?php echo json_encode($questionData); ?>,
+                borderColor: '#667eea',
+                backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                tension: 0.3, 
+                fill: true,
+                pointBackgroundColor: '#667eea',
+                pointBorderColor: '#fff',
+                pointBorderWidth: 2,
+                pointRadius: 5
+            }]
+        },
+        options: { 
+            responsive: true, 
+            plugins: { 
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    titleColor: '#fff',
+                    bodyColor: '#fff',
+                    borderColor: '#667eea',
+                    borderWidth: 1
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        precision: 0,
+                        color: '#64748b'
+                    },
+                    grid: {
+                        color: 'rgba(0, 0, 0, 0.05)'
+                    }
+                },
+                x: {
+                    ticks: {
+                        color: '#64748b'
+                    },
+                    grid: {
+                        display: false
+                    }
+                }
+            }
+        }
+    });
+
+    // Subject Chart
+    var subjectColors = ['#667eea','#764ba2','#f093fb','#f5576c','#4facfe','#00f2fe','#43e97b','#fa709a'];
+    new Chart(document.getElementById('subjectChart'), {
+        type: 'doughnut',
+        data: {
+            labels: <?php echo json_encode(array_column($subjectDist, 'name')); ?>,
+            datasets: [{
+                data: <?php echo json_encode(array_column($subjectDist, 'count')); ?>,
+                backgroundColor: subjectColors.slice(0, <?php echo count($subjectDist); ?>)
+            }]
+        },
+        options: { 
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        padding: 20,
+                        usePointStyle: true,
+                        font: {
+                            size: 12
+                        }
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const label = context.label || '';
+                            const value = context.parsed || 0;
+                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                            const percentage = Math.round((value / total) * 100);
+                            return `${label}: ${value} (${percentage}%)`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    <?php if (count($quizScores) > 0): ?>
+    // Quiz Chart
+    new Chart(document.getElementById('quizChart'), {
+        type: 'bar',
+        data: {
+            labels: <?php echo json_encode(array_map(function($q) { return substr($q['title'], 0, 20); }, array_reverse($quizScores))); ?>,
+            datasets: [{
+                label: 'Score %',
+                data: <?php echo json_encode(array_map(function($q) { return round($q['score']/$q['total_questions']*100); }, array_reverse($quizScores))); ?>,
+                backgroundColor: <?php echo json_encode(array_map(function($q) { $p = $q['score']/$q['total_questions']*100; return $p >= 70 ? '#10b981' : ($p >= 40 ? '#f59e0b' : '#ef4444'); }, array_reverse($quizScores))); ?>
+            }]
+        },
+        options: { 
+            responsive: true, 
+            scales: { 
+                y: { 
+                    beginAtZero: true, 
+                    max: 100,
+                    ticks: {
+                        callback: function(value) {
+                            return value + '%';
+                        }
+                    }
+                } 
+            }, 
+            plugins: { 
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.dataset.label + ': ' + context.parsed.y + '%';
+                        }
+                    }
+                }
+            }
+        }
+    });
+    <?php endif; ?>
+    </script>
+</body>
+</html>

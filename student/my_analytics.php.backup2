@@ -1,0 +1,736 @@
+<?php
+require_once '../includes/auth.php';
+require_once '../includes/functions.php';
+require_once '../includes/db.php';
+requireLogin();
+if (isAdmin()) { header("Location: ../admin/dashboard.php"); exit(); }
+
+$userId = $_SESSION['user_id'];
+$includeChartJS = true;
+
+// Get selected time period
+$timePeriod = isset($_GET['period']) ? $_GET['period'] : 'week';
+
+// Get questions data based on time period
+$chartLabels = [];
+$questionData = [];
+
+switch($timePeriod) {
+    case 'day':
+        // Last 7 days
+        for ($i = 6; $i >= 0; $i--) {
+            $date = date('Y-m-d', strtotime("-{$i} days"));
+            $label = date('M j', strtotime($date));
+            
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND DATE(created_at) = ?");
+            $stmt->bind_param("is", $userId, $date);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+        
+    case 'month':
+        // Last 12 months
+        for ($i = 11; $i >= 0; $i--) {
+            $monthStart = date('Y-m-01', strtotime("-{$i} month"));
+            $monthEnd = date('Y-m-t', strtotime("-{$i} month"));
+            $label = date('M Y', strtotime($monthStart));
+            
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND created_at BETWEEN ? AND ?");
+            $endDate = $monthEnd . ' 23:59:59';
+            $stmt->bind_param("iss", $userId, $monthStart, $endDate);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+        
+    case 'year':
+        // Last 5 years
+        for ($i = 4; $i >= 0; $i--) {
+            $year = date('Y', strtotime("-{$i} year"));
+            $label = $year;
+            
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND YEAR(created_at) = ?");
+            $stmt->bind_param("ii", $userId, $year);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+        
+    case 'week':
+    default:
+        // Questions per week (last 8 weeks)
+        for ($i = 7; $i >= 0; $i--) {
+            $weekStart = date('Y-m-d', strtotime("-{$i} week monday"));
+            $weekEnd = date('Y-m-d', strtotime("-{$i} week sunday"));
+            $label = date('M j', strtotime($weekStart));
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM questions WHERE user_id = ? AND created_at BETWEEN ? AND ?");
+            $endDate = $weekEnd . ' 23:59:59';
+            $stmt->bind_param("iss", $userId, $weekStart, $endDate);
+            $stmt->execute();
+            $count = $stmt->get_result()->fetch_assoc()['count'];
+            
+            $chartLabels[] = $label;
+            $questionData[] = $count;
+        }
+        break;
+}
+
+// Quiz scores
+$quizScores = [];
+$qStmt = $conn->prepare("SELECT title, score, total_questions, completed_at FROM quizzes WHERE user_id = ? AND status = 'completed' ORDER BY completed_at DESC LIMIT 10");
+$qStmt->bind_param("i", $userId);
+$qStmt->execute();
+$quizScores = $qStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Subject distribution
+$subjectDist = [];
+$sStmt = $conn->prepare("SELECT s.name, COUNT(*) as count FROM questions q JOIN subjects s ON q.subject_id = s.id WHERE q.user_id = ? GROUP BY s.id ORDER BY count DESC LIMIT 8");
+$sStmt->bind_param("i", $userId);
+$sStmt->execute();
+$subjectDist = $sStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Get additional stats
+$points = getUserPoints($userId);
+$totalQuestions = array_sum($questionData);
+$totalQuizzes = count($quizScores);
+
+// Calculate quiz averages
+$avgScore = 0;
+$totalScore = 0;
+$completedQuizzes = count($quizScores);
+if($completedQuizzes > 0) {
+    foreach($quizScores as $quiz) {
+        $totalScore += ($quiz['score'] / $quiz['total_questions']) * 100;
+    }
+    $avgScore = $totalScore / $completedQuizzes;
+}
+
+// Recent activity
+$recentActivity = [];
+$actStmt = $conn->prepare("SELECT q.question_text, q.created_at, s.name as subject_name FROM questions q LEFT JOIN subjects s ON q.subject_id = s.id WHERE q.user_id = ? ORDER BY q.created_at DESC LIMIT 5");
+$actStmt->bind_param("i", $userId);
+$actStmt->execute();
+$recentActivity = $actStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Quiz completion rate
+$quizCompletion = [];
+$qcStmt = $conn->prepare("SELECT status, COUNT(*) as count FROM quizzes WHERE user_id = ? GROUP BY status");
+$qcStmt->bind_param("i", $userId);
+$qcStmt->execute();
+$quizResults = $qcStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+$completed = 0;
+$pending = 0;
+foreach($quizResults as $result) {
+    if($result['status'] == 'completed') {
+        $completed = $result['count'];
+    } else {
+        $pending = $result['count'];
+    }
+}
+$completionRate = ($completed + $pending > 0) ? round(($completed / ($completed + $pending)) * 100, 1) : 0;
+
+// Calculate growth percentage for questions
+$prevPeriodData = [];
+$currPeriodData = [];
+$growthPercentage = 0;
+
+switch($timePeriod) {
+    case 'day':
+        // Compare last 3 days vs previous 3 days
+        $currPeriodData = array_slice($questionData, -3);
+        $prevPeriodData = array_slice($questionData, -6, 3);
+        break;
+    case 'week':
+        // Compare last 4 weeks vs previous 4 weeks
+        $currPeriodData = array_slice($questionData, -4);
+        $prevPeriodData = array_slice($questionData, -8, 4);
+        break;
+    case 'month':
+        // Compare last 6 months vs previous 6 months
+        $currPeriodData = array_slice($questionData, -6);
+        $prevPeriodData = array_slice($questionData, -12, 6);
+        break;
+    case 'year':
+        // Compare last 2 years vs previous 2 years
+        $currPeriodData = array_slice($questionData, -2);
+        $prevPeriodData = array_slice($questionData, -4, 2);
+        break;
+}
+
+$currAvg = count($currPeriodData) > 0 ? array_sum($currPeriodData) / count($currPeriodData) : 0;
+$prevAvg = count($prevPeriodData) > 0 ? array_sum($prevPeriodData) / count($prevPeriodData) : 0;
+
+if($prevAvg != 0) {
+    $growthPercentage = round((($currAvg - $prevAvg) / $prevAvg) * 100, 1);
+} else if($currAvg > 0 && $prevAvg == 0) {
+    $growthPercentage = 100;
+}
+
+$pageTitle = 'My Analytics - AI Learning Platform';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <?php include '../includes/head.php'; ?>
+    <style>
+        .loading-spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #667eea;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .stats-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            background: linear-gradient(135deg, #ffffff, #f8fafc);
+            border: 1px solid #e2e8f0;
+            overflow: hidden;
+            position: relative;
+        }
+        .stats-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+        }
+        .stats-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+        .period-selector {
+            cursor: pointer;
+            padding: 10px 20px;
+            border-radius: 30px;
+            background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+            color: #475569;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            border: 1px solid #cbd5e1;
+        }
+        .period-selector.active {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border-color: #667eea;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+        .period-selector:hover:not(.active) {
+            background: linear-gradient(135deg, #e2e8f0, #cbd5e1);
+            transform: translateY(-1px);
+        }
+        .pulse-animation {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(102, 126, 234, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(102, 126, 234, 0); }
+        }
+        .glow-text {
+            text-shadow: 0 0 10px rgba(102, 126, 234, 0.5);
+        }
+        .card-header {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 1rem;
+            border-radius: 12px 12px 0 0;
+            font-weight: bold;
+            text-align: center;
+        }
+        .progress-bar {
+            height: 8px;
+            background-color: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px;
+            transition: width 1s ease-in-out;
+        }
+        .stat-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        .badge-improvement {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+        }
+        .badge-decline {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            color: white;
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .floating-element {
+            animation: float 6s ease-in-out infinite;
+        }
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .hero-section {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 20px;
+            padding: 2rem;
+            color: white;
+            margin-bottom: 2rem;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+        }
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: bold;
+            line-height: 1;
+        }
+        .sparkle {
+            display: inline-block;
+            animation: sparkle 2s infinite;
+        }
+        @keyframes sparkle {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+    <?php include '../includes/student_nav.php'; ?>
+
+    <div class="container mx-auto px-4 py-8">
+        <!-- Hero Section -->
+        <div class="hero-section floating-element">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div>
+                    <h1 class="text-4xl font-bold mb-2">Learning Dashboard</h1>
+                    <p class="text-xl opacity-90">Track your academic progress and achievements</p>
+                </div>
+                <div class="mt-4 md:mt-0 text-right">
+                    <div class="text-3xl font-bold glow-text"><?php echo $points['points'] ?? 0; ?> <span class="text-lg">points</span></div>
+                    <div class="text-lg"><?php echo $points['streak_days'] ?? 0; ?> day streak</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
+            <div>
+                <h2 class="text-3xl font-bold text-gray-800 flex items-center">
+                    <i class="fas fa-chart-line text-blue-500 mr-3 text-2xl"></i>
+                    My Analytics
+                </h2>
+                <p class="text-gray-600 mt-2">Monitor your learning progress and performance metrics</p>
+            </div>
+            
+            <div class="mt-4 md:mt-0 flex space-x-2 bg-gray-100 p-2 rounded-full">
+                <div class="period-selector <?php echo $timePeriod === 'day' ? 'active' : ''; ?>" onclick="changeTimePeriod('day')">Daily</div>
+                <div class="period-selector <?php echo $timePeriod === 'week' ? 'active' : ''; ?>" onclick="changeTimePeriod('week')">Weekly</div>
+                <div class="period-selector <?php echo $timePeriod === 'month' ? 'active' : ''; ?>" onclick="changeTimePeriod('month')">Monthly</div>
+                <div class="period-selector <?php echo $timePeriod === 'year' ? 'active' : ''; ?>" onclick="changeTimePeriod('year')">Yearly</div>
+            </div>
+        </div>
+
+        <!-- Stats Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-2xl p-6 text-center stats-card pulse-animation">
+                <div class="text-4xl font-bold mb-2"><?php echo $totalQuestions; ?></div>
+                <p class="text-blue-100 text-lg mb-3">Questions Asked</p>
+                <div class="flex items-center justify-center">
+                    <i class="fas fa-arrow-up text-green-300 mr-1"></i>
+                    <span class="text-sm"><?php echo abs($growthPercentage); ?>% <?php echo $growthPercentage >= 0 ? 'increase' : 'decrease'; ?></span>
+                </div>
+                <div class="progress-bar mt-3">
+                    <div class="progress-fill" style="width: <?php echo min(100, $totalQuestions); ?>%"></div>
+                </div>
+            </div>
+            
+            <div class="bg-gradient-to-br from-green-500 to-green-600 text-white rounded-2xl p-6 text-center stats-card">
+                <div class="text-4xl font-bold mb-2"><?php echo $totalQuizzes; ?></div>
+                <p class="text-green-100 text-lg mb-3">Quizzes Taken</p>
+                <div class="flex items-center justify-center">
+                    <i class="fas fa-trophy text-yellow-300 mr-1"></i>
+                    <span class="text-sm">Challenge Completed</span>
+                </div>
+                <div class="progress-bar mt-3">
+                    <div class="progress-fill" style="width: <?php echo min(100, $totalQuizzes * 10); ?>%"></div>
+                </div>
+            </div>
+            
+            <div class="bg-gradient-to-br from-purple-500 to-purple-600 text-white rounded-2xl p-6 text-center stats-card">
+                <div class="text-4xl font-bold mb-2"><?php echo $points['points'] ?? 0; ?></div>
+                <p class="text-purple-100 text-lg mb-3">Total Points</p>
+                <div class="flex items-center justify-center">
+                    <i class="fas fa-star text-yellow-300 mr-1"></i>
+                    <span class="text-sm">Level <?php echo $points['level'] ?? 1; ?></span>
+                </div>
+                <div class="progress-bar mt-3">
+                    <div class="progress-fill" style="width: <?php echo min(100, ($points['points'] ?? 0) / 10); ?>%"></div>
+                </div>
+            </div>
+            
+            <div class="bg-gradient-to-br from-orange-500 to-orange-600 text-white rounded-2xl p-6 text-center stats-card">
+                <div class="text-4xl font-bold mb-2"><?php echo $points['streak_days'] ?? 0; ?></div>
+                <p class="text-orange-100 text-lg mb-3">Day Streak</p>
+                <div class="flex items-center justify-center">
+                    <i class="fas fa-fire text-red-300 mr-1"></i>
+                    <span class="text-sm">Keep Going!</span>
+                </div>
+                <div class="progress-bar mt-3">
+                    <div class="progress-fill" style="width: <?php echo min(100, ($points['streak_days'] ?? 0) * 5); ?>%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Additional Stats Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white rounded-2xl p-5 text-center shadow-lg stats-card border-l-4 border-green-500">
+                <div class="text-3xl font-bold text-green-600 mb-1"><?php echo round($avgScore, 1); ?>%</div>
+                <p class="text-gray-600 mb-2">Average Score</p>
+                <div class="stat-badge badge-improvement">Performance</div>
+            </div>
+            
+            <div class="bg-white rounded-2xl p-5 text-center shadow-lg stats-card border-l-4 border-blue-500">
+                <div class="text-3xl font-bold text-blue-600 mb-1"><?php echo $completionRate; ?>%</div>
+                <p class="text-gray-600 mb-2">Quiz Completion</p>
+                <div class="stat-badge badge-improvement">Engagement</div>
+            </div>
+            
+            <div class="bg-white rounded-2xl p-5 text-center shadow-lg stats-card border-l-4 border-purple-500">
+                <div class="text-3xl font-bold text-purple-600 mb-1"><?php echo $points['level'] ?? 1; ?></div>
+                <p class="text-gray-600 mb-2">Current Level</p>
+                <div class="stat-badge badge-improvement">Progress</div>
+            </div>
+            
+            <div class="bg-white rounded-2xl p-5 text-center shadow-lg stats-card border-l-4 border-red-500">
+                <div class="text-3xl font-bold text-red-600 mb-1"><?php echo count($subjectDist); ?></div>
+                <p class="text-gray-600 mb-2">Subjects Studied</p>
+                <div class="stat-badge badge-improvement">Diversity</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Questions per Period -->
+            <div class="bg-white rounded-2xl shadow-xl p-6 stats-card">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-gray-800 text-xl">Questions Per <?php 
+                        switch($timePeriod) {
+                            case 'day': echo 'Day'; break;
+                            case 'week': echo 'Week'; break;
+                            case 'month': echo 'Month'; break;
+                            case 'year': echo 'Year'; break;
+                            default: echo 'Week';
+                        }
+                    ?></h3>
+                    <span class="text-sm text-gray-500 bg-blue-100 px-3 py-1 rounded-full"><?php echo ucfirst($timePeriod); ?> View</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="weeklyChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Subject Distribution -->
+            <div class="bg-white rounded-2xl shadow-xl p-6 stats-card">
+                <h3 class="font-bold text-gray-800 text-xl mb-4">Subject Distribution</h3>
+                <div class="chart-container">
+                    <canvas id="subjectChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Quiz Scores -->
+            <div class="bg-white rounded-2xl shadow-xl p-6 lg:col-span-2 stats-card">
+                <h3 class="font-bold text-gray-800 text-xl mb-4">Recent Quiz Performance</h3>
+                <?php if (count($quizScores) > 0): ?>
+                <div class="chart-container">
+                    <canvas id="quizChart"></canvas>
+                </div>
+                <?php else: ?>
+                <div class="text-center py-12">
+                    <i class="fas fa-book-open text-gray-300 text-6xl mb-4"></i>
+                    <p class="text-gray-500 text-lg">No quiz data yet</p>
+                    <p class="text-gray-400">Take a quiz to see your performance here!</p>
+                </div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Recent Activity Section -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 mt-6 stats-card">
+            <h3 class="font-bold text-gray-800 text-xl mb-4 flex items-center">
+                <i class="fas fa-history text-blue-500 mr-2"></i>
+                Recent Activity
+            </h3>
+            <?php if (!empty($recentActivity)): ?>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Question</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Subject</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date & Time</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        <?php foreach($recentActivity as $activity): ?>
+                        <tr class="hover:bg-gray-50 transition-colors duration-200">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 max-w-xs truncate" title="<?php echo htmlspecialchars($activity['question_text']); ?>">
+                                <?php echo htmlspecialchars(substr($activity['question_text'], 0, 50)) . (strlen($activity['question_text']) > 50 ? '...' : ''); ?>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                    <?php echo htmlspecialchars($activity['subject_name'] ?? 'N/A'); ?>
+                                </span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                <?php echo date('M j, Y g:i A', strtotime($activity['created_at'])); ?>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php else: ?>
+            <div class="text-center py-12">
+                <i class="fas fa-comments text-gray-300 text-6xl mb-4"></i>
+                <p class="text-gray-500 text-lg">No recent activity</p>
+                <p class="text-gray-400">Start asking questions to see your learning journey here!</p>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php include '../includes/footer.php'; ?>
+
+    <script>
+    // Function to change time period
+    function changeTimePeriod(period) {
+        window.location.href = '?period=' + period;
+    }
+    
+    // Weekly Chart with animations
+    const weeklyCtx = document.getElementById('weeklyChart').getContext('2d');
+    new Chart(weeklyCtx, {
+        type: 'line',
+        data: {
+            labels: <?php echo json_encode($chartLabels); ?>,
+            datasets: [{
+                label: 'Questions Asked',
+                data: <?php echo json_encode($questionData); ?>,
+                borderColor: '#667eea',
+                backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                tension: 0.4, 
+                fill: true,
+                pointBackgroundColor: '#667eea',
+                pointBorderColor: '#fff',
+                pointBorderWidth: 3,
+                pointRadius: 6,
+                pointHoverRadius: 8,
+                borderWidth: 3
+            }]
+        },
+        options: { 
+            responsive: true, 
+            maintainAspectRatio: false,
+            animation: {
+                duration: 2000,
+                easing: 'easeOutQuart'
+            },
+            plugins: { 
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    titleColor: '#fff',
+                    bodyColor: '#fff',
+                    borderColor: '#667eea',
+                    borderWidth: 1,
+                    padding: 12,
+                    callbacks: {
+                        label: function(context) {
+                            return context.dataset.label + ': ' + context.parsed.y + ' questions';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        precision: 0,
+                        color: '#64748b',
+                        font: {
+                            size: 12
+                        }
+                    },
+                    grid: {
+                        color: 'rgba(0, 0, 0, 0.05)'
+                    }
+                },
+                x: {
+                    ticks: {
+                        color: '#64748b',
+                        font: {
+                            size: 11
+                        }
+                    },
+                    grid: {
+                        display: false
+                    }
+                }
+            }
+        }
+    });
+
+    // Subject Chart with animations
+    const subjectCtx = document.getElementById('subjectChart').getContext('2d');
+    var subjectColors = ['#667eea','#764ba2','#f093fb','#f5576c','#4facfe','#00f2fe','#43e97b','#fa709a'];
+    new Chart(subjectCtx, {
+        type: 'doughnut',
+        data: {
+            labels: <?php echo json_encode(array_column($subjectDist, 'name')); ?>,
+            datasets: [{
+                data: <?php echo json_encode(array_column($subjectDist, 'count')); ?>,
+                backgroundColor: subjectColors.slice(0, <?php echo count($subjectDist); ?>),
+                borderWidth: 0,
+                hoverOffset: 10
+            }]
+        },
+        options: { 
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: {
+                animateRotate: true,
+                animateScale: true,
+                duration: 2000
+            },
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        padding: 20,
+                        usePointStyle: true,
+                        font: {
+                            size: 12
+                        },
+                        color: '#64748b'
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const label = context.label || '';
+                            const value = context.parsed || 0;
+                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                            const percentage = Math.round((value / total) * 100);
+                            return `${label}: ${value} questions (${percentage}%)`;
+                        }
+                    },
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    titleColor: '#fff',
+                    bodyColor: '#fff'
+                }
+            }
+        }
+    });
+
+    <?php if (count($quizScores) > 0): ?>
+    // Quiz Chart with animations
+    const quizCtx = document.getElementById('quizChart').getContext('2d');
+    new Chart(quizCtx, {
+        type: 'bar',
+        data: {
+            labels: <?php echo json_encode(array_map(function($q) { return substr($q['title'], 0, 20); }, array_reverse($quizScores))); ?>,
+            datasets: [{
+                label: 'Score %',
+                data: <?php echo json_encode(array_map(function($q) { return round($q['score']/$q['total_questions']*100); }, array_reverse($quizScores))); ?>,
+                backgroundColor: <?php echo json_encode(array_map(function($q) { $p = $q['score']/$q['total_questions']*100; return $p >= 70 ? '#10b981' : ($p >= 40 ? '#f59e0b' : '#ef4444'); }, array_reverse($quizScores))); ?>,
+                borderRadius: 8,
+                borderSkipped: false,
+                barPercentage: 0.6
+            }]
+        },
+        options: { 
+            responsive: true, 
+            maintainAspectRatio: false,
+            animation: {
+                duration: 2000,
+                easing: 'easeOutQuart'
+            },
+            scales: { 
+                y: { 
+                    beginAtZero: true, 
+                    max: 100,
+                    ticks: {
+                        callback: function(value) {
+                            return value + '%';
+                        },
+                        color: '#64748b'
+                    },
+                    grid: {
+                        color: 'rgba(0, 0, 0, 0.05)'
+                    }
+                },
+                x: {
+                    ticks: {
+                        color: '#64748b'
+                    },
+                    grid: {
+                        display: false
+                    }
+                } 
+            }, 
+            plugins: { 
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.dataset.label + ': ' + context.parsed.y + '%';
+                        }
+                    },
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    titleColor: '#fff',
+                    bodyColor: '#fff'
+                }
+            }
+        }
+    });
+    <?php endif; ?>
+    
+    // Add floating animation to cards on page load
+    document.addEventListener('DOMContentLoaded', function() {
+        const cards = document.querySelectorAll('.stats-card');
+        cards.forEach((card, index) => {
+            card.style.animationDelay = `${index * 0.1}s`;
+        });
+    });
+    </script>
+</body>
+</html>
