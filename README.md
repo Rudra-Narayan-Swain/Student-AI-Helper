@@ -167,3 +167,10 @@ For comprehensive testing, additional test cases should be implemented for:
 - Performance testing
 - Compatibility testing across browsers
 - Load testing for concurrent users
+
+- 🔐 Admin Access Links
+Admin Login Page:
+👉 http://localhost/Student-Ai-helper/admin/login.php
+
+Admin Dashboard:
+👉 http://localhost/Student-Ai-helper/admin/dashboard.php
