@@ -1,5 +1,5 @@
 <?php
-require_once 'db.php';
+require_once __DIR__ . '/db.php';
 
 // Function to log system actions
 function logAction($userId, $action, $details = '') {
@@ -71,18 +71,21 @@ function getUserQuestions($userId) {
     return $questions;
 }
 
-// Function to save question
+// Function to save question — returns insert_id on success, false on failure
 function saveQuestion($userId, $categoryId, $subjectId, $questionText, $questionImage = null) {
     global $conn;
     $sql = "INSERT INTO questions (user_id, category_id, subject_id, question_text, question_image) 
             VALUES (?, ?, ?, ?, ?)";
     $stmt = $conn->prepare($sql);
+    if (!$stmt) return false;
     $stmt->bind_param("iiiss", $userId, $categoryId, $subjectId, $questionText, $questionImage);
     $result = $stmt->execute();
     if ($result) {
+        $insertId = $conn->insert_id;
         logAction($userId, 'question_asked', 'Question: ' . substr($questionText, 0, 100));
+        return $insertId;
     }
-    return $result;
+    return false;
 }
 
 // Function to get AI settings
@@ -196,9 +199,9 @@ Remember to be educational, patient, and use simple language suitable for studen
                 }
             }
             // Try fallback model for Gemini
-            elseif ($provider === 'gemini' && $modelName !== 'gemini-2.5-flash') {
+            elseif ($provider === 'gemini' && $modelName !== 'gemini-3.6-flash') {
                 try {
-                    $fallbackModel = 'gemini-2.5-flash';
+                    $fallbackModel = 'gemini-3.6-flash';
                     return callGemini($enhancedPrompt, $apiKey, $fallbackModel);
                 } catch (Exception $fallbackException) {
                     return [
@@ -262,7 +265,14 @@ function callOpenAI($prompt, $apiKey, $modelName) {
 
 // Function to call Gemini API
 function callGemini($prompt, $apiKey, $modelName) {
-    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $modelName . ':generateContent?key=' . $apiKey;
+    // Clean model name: strip spaces, parentheses, commas — take only the first valid token
+    $modelName = trim($modelName);
+    // If user entered something like "gemini-2.0-flash (recommended), gemini-2.5-flash"
+    // extract just the first model name before any space or comma
+    if (preg_match('/^([a-zA-Z0-9._\-]+)/', $modelName, $m)) {
+        $modelName = $m[1];
+    }
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $modelName . ':generateContent?key=' . urlencode($apiKey);
     
     $data = [
         'contents' => [

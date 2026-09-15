@@ -3,80 +3,67 @@ require_once '../includes/auth.php';
 require_once '../includes/functions.php';
 require_once '../includes/db.php';
 requireLogin();
-if (isAdmin()) { header("Location: ../admin/dashboard.php"); exit(); }
 
-$userId = $_SESSION['user_id'];
-$bookmarks = getUserBookmarks($userId, 50);
-$pageTitle = 'My Bookmarks - AI Learning Platform';
+$user_id = $_SESSION['user_id'];
+$bookmarks = getUserBookmarks($user_id, 50);
+$total = getBookmarkCount($user_id);
+$pageTitle = 'Bookmarks — AI Learning Platform';
 ?>
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <?php include '../includes/head.php'; ?>
-</head>
-<body class="bg-gray-50">
-    <?php include '../includes/student_nav.php'; ?>
+<head><?php include '../includes/head.php'; ?></head>
+<body>
+<?php include '../includes/student_nav.php'; ?>
 
-    <div class="container mx-auto px-4 py-8">
-        <div class="flex items-center justify-between mb-8">
-            <div>
-                <h2 class="text-3xl font-bold text-gray-800">
-                    <i class="fas fa-bookmark text-blue-500 mr-2"></i>My Bookmarks
-                </h2>
-                <p class="text-gray-600 mt-1"><?php echo count($bookmarks); ?> saved questions</p>
-            </div>
-            <a href="ask_question.php" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition">
-                <i class="fas fa-plus mr-1"></i>Ask New
-            </a>
+<div class="container main-content">
+    <div class="page-header">
+        <div>
+            <div class="breadcrumb"><a href="dashboard.php">Home</a><i class="fas fa-chevron-right"></i> Bookmarks</div>
+            <h1>Saved <span>Bookmarks</span></h1>
         </div>
-
-        <?php if (count($bookmarks) > 0): ?>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <?php foreach ($bookmarks as $bm): ?>
-            <div class="bg-white rounded-xl shadow-md p-6 hover:shadow-lg transition" id="bookmark-<?php echo $bm['id']; ?>">
-                <div class="flex justify-between items-start mb-3">
-                    <div class="flex gap-2">
-                        <span class="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full"><?php echo htmlspecialchars($bm['category_name']); ?></span>
-                        <span class="px-2 py-1 bg-purple-100 text-purple-700 text-xs rounded-full"><?php echo htmlspecialchars($bm['subject_name']); ?></span>
-                    </div>
-                    <button onclick="removeBookmark(<?php echo $bm['id']; ?>)" class="text-red-400 hover:text-red-600 transition" title="Remove bookmark">
-                        <i class="fas fa-bookmark"></i>
-                    </button>
-                </div>
-                <p class="text-gray-800 font-medium mb-3"><?php echo htmlspecialchars(substr($bm['question_text'], 0, 150)) . (strlen($bm['question_text']) > 150 ? '...' : ''); ?></p>
-                <div class="flex justify-between items-center">
-                    <span class="text-xs text-gray-500"><?php echo date('M j, Y', strtotime($bm['bookmarked_at'])); ?></span>
-                    <a href="view_answer.php?id=<?php echo $bm['id']; ?>" class="text-blue-500 hover:text-blue-700 text-sm font-medium">
-                        View Answer <i class="fas fa-arrow-right ml-1"></i>
-                    </a>
-                </div>
-            </div>
-            <?php endforeach; ?>
-        </div>
-        <?php else: ?>
-        <div class="text-center py-16 bg-white rounded-2xl shadow-lg">
-            <i class="fas fa-bookmark text-gray-300 text-5xl mb-4"></i>
-            <h3 class="text-xl font-bold text-gray-700 mb-2">No bookmarks yet</h3>
-            <p class="text-gray-500 mb-4">Bookmark answers to save them for later review</p>
-            <a href="history.php" class="text-blue-500 hover:text-blue-700 font-medium">Browse your question history</a>
-        </div>
-        <?php endif; ?>
+        <span class="badge badge-pink" style="font-size:0.9rem;padding:0.5rem 1rem;">
+            <i class="fas fa-bookmark"></i> <?php echo $total; ?> Saved
+        </span>
     </div>
 
-    <?php include '../includes/footer.php'; ?>
+    <?php if (!empty($bookmarks)): ?>
+    <div style="display:flex;flex-direction:column;gap:0.75rem;">
+        <?php foreach ($bookmarks as $i => $bm): ?>
+        <div class="card animate-slideUp" style="animation-delay:<?php echo ($i % 10) * 0.04; ?>s;">
+            <div class="card-body" style="padding:1.25rem 1.5rem;">
+                <div style="display:flex;align-items:flex-start;gap:1rem;">
+                    <div style="width:42px;height:42px;border-radius:12px;background:rgba(236,72,153,0.15);border:1px solid rgba(236,72,153,0.25);display:flex;align-items:center;justify-content:center;color:var(--neon-pink-lt);flex-shrink:0;">
+                        <i class="fas fa-bookmark"></i>
+                    </div>
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-size:0.9375rem;font-weight:600;color:var(--text-primary);margin-bottom:0.4rem;">
+                            <?php echo htmlspecialchars($bm['question_text']); ?>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                            <span class="badge badge-purple"><?php echo htmlspecialchars($bm['category_name']); ?></span>
+                            <span class="badge badge-cyan"><?php echo htmlspecialchars($bm['subject_name']); ?></span>
+                            <span style="font-size:0.75rem;color:var(--text-muted);"><i class="fas fa-heart"></i> Saved <?php echo date('M j', strtotime($bm['bookmarked_at'])); ?></span>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:0.5rem;flex-shrink:0;">
+                        <a href="view_answer.php?id=<?php echo $bm['id']; ?>" class="btn btn-primary btn-sm"><i class="fas fa-eye"></i> View</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php else: ?>
+    <div class="card">
+        <div class="empty-state" style="padding:4rem 2rem;">
+            <i class="fas fa-bookmark" style="color:var(--neon-pink-lt);opacity:0.4;"></i>
+            <p style="font-size:1rem;margin-bottom:1.5rem;">No bookmarks yet.<br>Save questions by clicking the bookmark icon when viewing answers.</p>
+            <a href="history.php" class="btn btn-primary btn-lg"><i class="fas fa-history"></i> Browse Your Questions</a>
+        </div>
+    </div>
+    <?php endif; ?>
+</div>
 
-    <script>
-    function removeBookmark(questionId) {
-        fetch('toggle_bookmark.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'question_id=' + questionId
-        }).then(r => r.json()).then(data => {
-            if (data.success && !data.bookmarked) {
-                document.getElementById('bookmark-' + questionId).style.display = 'none';
-            }
-        });
-    }
-    </script>
+<?php include '../includes/footer.php'; ?>
 </body>
 </html>

@@ -1,459 +1,742 @@
 <?php
 require_once 'includes/auth.php';
 redirectIfLoggedIn();
-?>
-
-<!DOCTYPE html>
+?><!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI-Powered Animated Learning Platform</title>
-    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
-    <!-- Font Awesome for icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Animate.css for animations -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
-    <style>
-        .hero-bg {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            position: relative;
-            overflow: hidden;
-        }
-        .floating-shape {
-            position: absolute;
-            border-radius: 50%;
-            opacity: 0.1;
-            animation: float 6s ease-in-out infinite;
-        }
-        @keyframes float {
-            0% { transform: translateY(0px); }
-            50% { transform: translateY(-20px); }
-            100% { transform: translateY(0px); }
-        }
-        .feature-card:hover {
-            transform: translateY(-10px);
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-        }
-        .stats-card {
-            transition: all 0.3s ease;
-        }
-        .stats-card:hover {
-            transform: scale(1.05);
-        }
-        .animated-text {
-            background: linear-gradient(to right, #667eea, #764ba2, #f093fb, #f5576c);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AILearn — The Smartest Way to Study</title>
+<meta name="description" content="AI-powered learning platform with personalized answers, quizzes, flashcards, and study planning for serious students.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+/* ═══════════════════════════════════════════════
+   LANDING PAGE — EXTRA STYLES
+═══════════════════════════════════════════════ */
+
+/* Particle canvas */
+#bgCanvas { position:fixed; inset:0; z-index:0; pointer-events:none; }
+
+/* Global scroll snap */
+html { scroll-behavior:smooth; }
+body { overflow-x:hidden; }
+
+/* ── Navbar ── */
+.lp-nav {
+    position:fixed; top:0; left:0; right:0; z-index:100;
+    padding:0 2rem; height:68px;
+    display:flex; align-items:center; justify-content:space-between;
+    transition:background 0.4s, backdrop-filter 0.4s;
+}
+.lp-nav.scrolled {
+    background:rgba(6,6,15,0.88);
+    backdrop-filter:blur(20px);
+    border-bottom:1px solid rgba(255,255,255,0.07);
+}
+.lp-brand { display:flex; align-items:center; gap:0.6rem; font-size:1.35rem; font-weight:900; color:#fff; text-decoration:none; }
+.lp-brand-icon { width:38px; height:38px; background:var(--grad-purple); border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; box-shadow:0 4px 16px rgba(124,58,237,0.6); }
+.lp-brand span { color:var(--neon-purple-lt); }
+.lp-nav-links { display:flex; align-items:center; gap:0.25rem; }
+.lp-nav-link { padding:0.45rem 0.85rem; border-radius:8px; font-size:0.875rem; font-weight:500; color:rgba(255,255,255,0.7); text-decoration:none; transition:all 0.2s; }
+.lp-nav-link:hover { color:#fff; background:rgba(255,255,255,0.08); }
+.lp-nav-actions { display:flex; gap:0.6rem; align-items:center; }
+.lp-hamburger { display:none; background:none; border:1px solid rgba(255,255,255,0.15); color:#fff; width:38px; height:38px; border-radius:8px; cursor:pointer; font-size:1rem; align-items:center; justify-content:center; }
+
+/* ── HERO ── */
+.hero-section {
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    position:relative; padding:100px 2rem 4rem; text-align:center;
+    z-index:1;
+}
+.hero-badge {
+    display:inline-flex; align-items:center; gap:0.5rem;
+    background:rgba(124,58,237,0.15); border:1px solid rgba(124,58,237,0.3);
+    border-radius:100px; padding:0.35rem 1rem; font-size:0.8125rem; font-weight:600; color:var(--neon-purple-lt);
+    margin-bottom:1.5rem;
+    animation:slideUp 0.6s ease 0.2s both;
+}
+.hero-badge .dot { width:8px; height:8px; border-radius:50%; background:var(--neon-green); box-shadow:0 0 8px var(--neon-green); animation:pulse 2s infinite; }
+.hero-h1 {
+    font-size:clamp(2.5rem,7vw,5.5rem); font-weight:900; line-height:1.08;
+    margin-bottom:1.5rem; letter-spacing:-0.02em;
+    animation:slideUp 0.6s ease 0.35s both;
+}
+.hero-h1 .word-ai {
+    position:relative; display:inline-block;
+    background:linear-gradient(135deg,#a78bfa,#06b6d4,#ec4899);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    animation:gradShift 4s ease-in-out infinite alternate;
+    background-size:200%;
+}
+@keyframes gradShift { 0%{background-position:0%} 100%{background-position:100%} }
+.hero-sub {
+    font-size:clamp(1rem,2.5vw,1.25rem); color:var(--text-secondary);
+    max-width:620px; margin:0 auto 2.5rem; line-height:1.65;
+    animation:slideUp 0.6s ease 0.5s both;
+}
+.hero-cta { display:flex; gap:1rem; justify-content:center; flex-wrap:wrap; animation:slideUp 0.6s ease 0.65s both; }
+.hero-cta .btn-hero-primary {
+    padding:1rem 2.25rem; font-size:1.0625rem; border-radius:100px; font-weight:700;
+    background:var(--grad-purple); color:#fff;
+    box-shadow:0 8px 40px rgba(124,58,237,0.6); border:none; cursor:pointer; text-decoration:none;
+    display:inline-flex; align-items:center; gap:0.5rem;
+    transition:all 0.25s;
+    position:relative; overflow:hidden;
+}
+.hero-cta .btn-hero-primary::before {
+    content:''; position:absolute; inset:0;
+    background:linear-gradient(135deg,rgba(255,255,255,0.15),transparent);
+    opacity:0; transition:opacity 0.2s;
+}
+.hero-cta .btn-hero-primary:hover { transform:translateY(-3px); box-shadow:0 16px 50px rgba(124,58,237,0.8); color:#fff; }
+.hero-cta .btn-hero-primary:hover::before { opacity:1; }
+.hero-cta .btn-hero-outline {
+    padding:1rem 2.25rem; font-size:1.0625rem; border-radius:100px; font-weight:700;
+    background:transparent; color:#fff; border:1px solid rgba(255,255,255,0.25);
+    cursor:pointer; text-decoration:none;
+    display:inline-flex; align-items:center; gap:0.5rem;
+    transition:all 0.25s;
+    backdrop-filter:blur(8px);
+}
+.hero-cta .btn-hero-outline:hover { background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.4); transform:translateY(-3px); color:#fff; }
+
+/* Social proof strip */
+.hero-proof {
+    margin-top:3.5rem; display:flex; align-items:center; justify-content:center;
+    gap:2rem; flex-wrap:wrap; animation:slideUp 0.6s ease 0.8s both;
+}
+.proof-item { display:flex; align-items:center; gap:0.5rem; font-size:0.875rem; color:var(--text-secondary); }
+.proof-item strong { color:var(--text-primary); font-weight:700; }
+.proof-divider { width:4px; height:4px; border-radius:50%; background:var(--text-muted); }
+.avatar-stack { display:flex; }
+.avatar-stack .av { width:28px; height:28px; border-radius:50%; background:var(--grad-purple); border:2px solid var(--bg-base); margin-left:-8px; display:flex; align-items:center; justify-content:center; font-size:0.65rem; font-weight:700; }
+.avatar-stack .av:first-child { margin-left:0; }
+
+/* Scroll indicator */
+.scroll-indicator { position:absolute; bottom:2rem; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:0.5rem; animation:slideUp 0.6s ease 1s both; }
+.scroll-indicator span { font-size:0.7rem; color:var(--text-muted); letter-spacing:0.1em; text-transform:uppercase; }
+.scroll-dot { width:22px; height:36px; border:2px solid rgba(255,255,255,0.2); border-radius:100px; position:relative; }
+.scroll-dot::after { content:''; position:absolute; top:4px; left:50%; transform:translateX(-50%); width:4px; height:8px; background:#fff; border-radius:2px; animation:scrollBounce 1.6s ease-in-out infinite; }
+@keyframes scrollBounce { 0%,100%{transform:translateX(-50%) translateY(0);opacity:1} 50%{transform:translateX(-50%) translateY(8px);opacity:0.3} }
+
+/* ── FLOATING CARDS (hero visual) ── */
+.hero-cards-wrap { position:relative; max-width:860px; margin:3rem auto 0; height:220px; animation:slideUp 0.8s ease 0.9s both; }
+.float-card {
+    position:absolute; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);
+    border-radius:16px; backdrop-filter:blur(20px); padding:1rem 1.25rem;
+    box-shadow:0 12px 40px rgba(0,0,0,0.4);
+    animation:floatCard 4s ease-in-out infinite;
+}
+.float-card:nth-child(1) { left:0;   top:0;    animation-delay:0s;    width:200px; }
+.float-card:nth-child(2) { right:0;  top:20px; animation-delay:-1.5s; width:210px; }
+.float-card:nth-child(3) { left:50%; top:60px; transform:translateX(-50%); animation-delay:-0.7s; width:240px; }
+@keyframes floatCard { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
+.float-card:nth-child(3) { animation:floatCard3 4s ease-in-out infinite; }
+@keyframes floatCard3 { 0%,100%{transform:translateX(-50%) translateY(0)} 50%{transform:translateX(-50%) translateY(-12px)} }
+.fc-icon { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1rem; margin-bottom:0.5rem; }
+.fc-label { font-size:0.75rem; color:var(--text-muted); margin-bottom:0.2rem; }
+.fc-val { font-size:1rem; font-weight:700; color:var(--text-primary); }
+
+/* ── SECTIONS ── */
+.section { padding:100px 2rem; position:relative; z-index:1; }
+.section-inner { max-width:1200px; margin:0 auto; }
+.section-label { display:inline-flex; align-items:center; gap:0.5rem; background:rgba(124,58,237,0.1); border:1px solid rgba(124,58,237,0.25); border-radius:100px; padding:0.3rem 0.9rem; font-size:0.75rem; font-weight:700; color:var(--neon-purple-lt); letter-spacing:0.05em; text-transform:uppercase; margin-bottom:1.25rem; }
+.section-h2 { font-size:clamp(1.75rem,4vw,3rem); font-weight:900; margin-bottom:1rem; letter-spacing:-0.01em; }
+.section-h2 em { font-style:normal; color:var(--neon-purple-lt); }
+.section-sub { font-size:1.0625rem; color:var(--text-secondary); max-width:560px; line-height:1.65; }
+
+/* ── STATS BAND ── */
+.stats-band {
+    position:relative; z-index:1;
+    background:rgba(124,58,237,0.06); border-top:1px solid rgba(124,58,237,0.15); border-bottom:1px solid rgba(124,58,237,0.15);
+    padding:3.5rem 2rem;
+}
+.stats-band-inner { max-width:1000px; margin:0 auto; display:grid; grid-template-columns:repeat(4,1fr); gap:2rem; }
+.stat-band-item { text-align:center; }
+.stat-band-num { font-size:2.5rem; font-weight:900; background:var(--grad-purple); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; line-height:1; }
+.stat-band-label { font-size:0.875rem; color:var(--text-muted); margin-top:0.35rem; }
+
+/* ── FEATURES ── */
+.features-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1.5rem; margin-top:4rem; }
+.feat-card {
+    background:var(--glass-bg); border:1px solid var(--border);
+    border-radius:var(--radius-xl); padding:2rem 1.75rem;
+    transition:all 0.3s; position:relative; overflow:hidden;
+    cursor:default;
+}
+.feat-card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background:var(--feat-grad,var(--grad-purple)); transform:scaleX(0); transform-origin:left; transition:transform 0.3s;
+}
+.feat-card:hover::before { transform:scaleX(1); }
+.feat-card:hover { transform:translateY(-6px); border-color:rgba(124,58,237,0.3); box-shadow:0 20px 60px rgba(0,0,0,0.35); }
+.feat-icon { width:56px; height:56px; border-radius:16px; display:flex; align-items:center; justify-content:center; font-size:1.5rem; margin-bottom:1.25rem; background:var(--feat-bg,rgba(124,58,237,0.15)); }
+.feat-card h3 { font-size:1.1rem; font-weight:800; margin-bottom:0.6rem; }
+.feat-card p { font-size:0.9rem; color:var(--text-secondary); line-height:1.6; margin-bottom:1rem; }
+.feat-link { font-size:0.8125rem; font-weight:700; color:var(--neon-purple-lt); display:flex; align-items:center; gap:0.35rem; text-decoration:none; transition:gap 0.2s; }
+.feat-link:hover { gap:0.6rem; color:var(--neon-cyan-lt); }
+
+/* ── HOW IT WORKS ── */
+.steps-wrap { display:grid; grid-template-columns:repeat(4,1fr); gap:2rem; margin-top:4rem; position:relative; }
+.steps-wrap::before {
+    content:''; position:absolute; top:40px; left:10%; right:10%; height:1px;
+    background:linear-gradient(90deg,transparent,var(--border),var(--border),transparent);
+}
+.step-item { text-align:center; position:relative; }
+.step-num {
+    width:80px; height:80px; border-radius:50%; margin:0 auto 1.5rem;
+    background:var(--step-bg,rgba(124,58,237,0.12)); border:2px solid var(--step-border,rgba(124,58,237,0.25));
+    display:flex; align-items:center; justify-content:center;
+    font-size:1.5rem; position:relative; z-index:1;
+    transition:all 0.3s;
+}
+.step-item:hover .step-num { background:var(--step-bg-h,var(--grad-purple)); transform:scale(1.1); box-shadow:0 8px 30px rgba(124,58,237,0.5); }
+.step-item h3 { font-size:1rem; font-weight:800; margin-bottom:0.5rem; }
+.step-item p { font-size:0.8125rem; color:var(--text-muted); line-height:1.6; }
+
+/* ── EXAM CATEGORIES MARQUEE ── */
+.marquee-wrap { overflow:hidden; margin-top:4rem; }
+.marquee-track { display:flex; gap:1rem; animation:marquee 28s linear infinite; width:max-content; }
+.marquee-track:hover { animation-play-state:paused; }
+.exam-tag {
+    background:var(--glass-bg); border:1px solid var(--border);
+    border-radius:100px; padding:0.6rem 1.5rem;
+    font-size:0.9rem; font-weight:700; white-space:nowrap;
+    display:flex; align-items:center; gap:0.5rem;
+    transition:all 0.2s; cursor:default;
+}
+.exam-tag:hover { border-color:var(--neon-purple); color:var(--neon-purple-lt); background:rgba(124,58,237,0.1); }
+@keyframes marquee { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+
+/* ── TESTIMONIALS ── */
+.testi-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1.5rem; margin-top:4rem; }
+.testi-card {
+    background:var(--glass-bg); border:1px solid var(--border);
+    border-radius:var(--radius-xl); padding:1.75rem; position:relative;
+    overflow:hidden; transition:all 0.3s;
+}
+.testi-card:hover { transform:translateY(-4px); border-color:rgba(124,58,237,0.25); }
+.testi-card::before { content:'"'; position:absolute; top:-10px; right:1.25rem; font-size:8rem; color:rgba(124,58,237,0.08); font-family:serif; line-height:1; pointer-events:none; }
+.testi-stars { display:flex; gap:0.2rem; margin-bottom:1rem; }
+.testi-star { color:#f59e0b; font-size:0.875rem; }
+.testi-text { font-size:0.9rem; color:var(--text-secondary); line-height:1.65; margin-bottom:1.25rem; font-style:italic; }
+.testi-author { display:flex; align-items:center; gap:0.75rem; }
+.testi-av { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.1rem; flex-shrink:0; }
+.testi-name { font-weight:700; font-size:0.9rem; }
+.testi-role { font-size:0.75rem; color:var(--text-muted); }
+
+/* ── CTA ── */
+.cta-section {
+    position:relative; z-index:1; padding:100px 2rem;
+}
+.cta-inner {
+    max-width:900px; margin:0 auto; text-align:center;
+    background:linear-gradient(135deg,rgba(124,58,237,0.15),rgba(6,182,212,0.1));
+    border:1px solid rgba(124,58,237,0.25); border-radius:32px; padding:5rem 3rem;
+    position:relative; overflow:hidden;
+}
+.cta-inner::before {
+    content:''; position:absolute; top:-60px; right:-60px;
+    width:240px; height:240px;
+    background:radial-gradient(circle,rgba(124,58,237,0.3),transparent 70%);
+    border-radius:50%;
+}
+.cta-inner::after {
+    content:''; position:absolute; bottom:-40px; left:-40px;
+    width:180px; height:180px;
+    background:radial-gradient(circle,rgba(6,182,212,0.25),transparent 70%);
+    border-radius:50%;
+}
+.cta-inner h2 { font-size:clamp(1.75rem,4vw,3rem); font-weight:900; margin-bottom:1rem; position:relative; z-index:1; }
+.cta-inner p { font-size:1.0625rem; color:var(--text-secondary); max-width:500px; margin:0 auto 2.5rem; position:relative; z-index:1; }
+.cta-btns { display:flex; gap:1rem; justify-content:center; flex-wrap:wrap; position:relative; z-index:1; }
+
+/* ── FOOTER ── */
+.lp-footer { background:rgba(0,0,0,0.5); border-top:1px solid var(--border); padding:4rem 2rem 2rem; position:relative; z-index:1; }
+.lp-footer-grid { max-width:1200px; margin:0 auto; display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:3rem; margin-bottom:3rem; }
+.lp-footer h4 { font-size:0.875rem; font-weight:700; color:var(--text-primary); margin-bottom:1rem; letter-spacing:0.05em; text-transform:uppercase; }
+.lp-footer-links { list-style:none; }
+.lp-footer-links li { margin-bottom:0.5rem; }
+.lp-footer-links a { font-size:0.875rem; color:var(--text-muted); text-decoration:none; transition:color 0.2s; }
+.lp-footer-links a:hover { color:var(--neon-purple-lt); }
+.lp-footer-bottom { max-width:1200px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; padding-top:2rem; border-top:1px solid var(--border); }
+.lp-footer-bottom p { font-size:0.8125rem; color:var(--text-muted); }
+.social-icon { width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,0.06); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:0.875rem; transition:all 0.25s; text-decoration:none; }
+.social-icon:hover { background:linear-gradient(135deg,#7c3aed,#4f46e5); color:#fff; border-color:transparent; transform:translateY(-2px); }
+
+/* ── Back to top ── */
+#btt { position:fixed; bottom:2rem; right:2rem; width:44px; height:44px; border-radius:50%; background:var(--grad-purple); color:#fff; border:none; cursor:pointer; font-size:1rem; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 20px rgba(124,58,237,0.5); z-index:50; opacity:0; pointer-events:none; transition:all 0.3s; }
+#btt.show { opacity:1; pointer-events:all; }
+#btt:hover { transform:translateY(-4px); box-shadow:0 8px 30px rgba(124,58,237,0.7); }
+
+/* ── Intersection reveal ── */
+.reveal { opacity:0; transform:translateY(30px); transition:opacity 0.7s ease, transform 0.7s ease; }
+.reveal.visible { opacity:1; transform:none; }
+
+/* Responsive */
+@media(max-width:900px){ .features-grid,.testi-grid,  .steps-wrap { grid-template-columns:1fr 1fr; } .stats-band-inner{grid-template-columns:1fr 1fr;} .lp-footer-grid{grid-template-columns:1fr 1fr;} }
+@media(max-width:640px){ .features-grid,.testi-grid,.steps-wrap{grid-template-columns:1fr;} .stats-band-inner{grid-template-columns:1fr 1fr;} .lp-nav-links{display:none;} .lp-hamburger{display:inline-flex;} .hero-cards-wrap{display:none;} .lp-footer-grid{grid-template-columns:1fr;} .steps-wrap::before{display:none;} }
+</style>
 </head>
-<body class="bg-gray-50">
-    <!-- Navigation -->
-    <nav class="bg-white shadow-md fixed w-full z-10">
-        <div class="container mx-auto px-4">
-            <div class="flex justify-between items-center py-4">
-                <div class="flex items-center">
-                    <i class="fas fa-robot text-blue-500 text-2xl mr-2"></i>
-                    <h1 class="text-2xl font-bold text-gray-800">AI<span class="text-blue-500">Learn</span></h1>
+<body>
+
+<!-- Particle Canvas -->
+<canvas id="bgCanvas"></canvas>
+
+<!-- ══════════════ NAVBAR ══════════════ -->
+<nav class="lp-nav" id="lpNav">
+    <a href="index.php" class="lp-brand">
+        <div class="lp-brand-icon"><i class="fas fa-graduation-cap"></i></div>
+        AI<span>Learn</span>
+    </a>
+    <div class="lp-nav-links">
+        <a href="#features" class="lp-nav-link">Features</a>
+        <a href="#how-it-works" class="lp-nav-link">How It Works</a>
+        <a href="#exams" class="lp-nav-link">Exams</a>
+        <a href="#testimonials" class="lp-nav-link">Reviews</a>
+    </div>
+    <div class="lp-nav-actions">
+        <a href="login.php" class="btn btn-ghost btn-sm" style="border-radius:100px;">Sign In</a>
+        <a href="register.php" class="btn btn-primary btn-sm" style="border-radius:100px;padding:0.5rem 1.25rem;"><i class="fas fa-rocket"></i> Get Started Free</a>
+        <button class="lp-hamburger" id="menuBtn"><i class="fas fa-bars"></i></button>
+    </div>
+</nav>
+
+<!-- Mobile Menu -->
+<div id="mobileMenu" style="display:none;position:fixed;top:68px;left:0;right:0;background:rgba(6,6,15,0.97);backdrop-filter:blur(20px);padding:1.5rem;z-index:99;border-bottom:1px solid var(--border);">
+    <div style="display:flex;flex-direction:column;gap:0.5rem;">
+        <?php foreach(['#features'=>'Features','#how-it-works'=>'How It Works','#exams'=>'Exams','#testimonials'=>'Reviews'] as $href=>$lbl): ?>
+        <a href="<?php echo $href; ?>" class="nav-link" style="font-size:1rem;" onclick="document.getElementById('mobileMenu').style.display='none'"><?php echo $lbl; ?></a>
+        <?php endforeach; ?>
+        <div style="height:1px;background:var(--border);margin:0.5rem 0;"></div>
+        <a href="login.php" class="btn btn-ghost btn-full">Sign In</a>
+        <a href="register.php" class="btn btn-primary btn-full"><i class="fas fa-rocket"></i> Get Started Free</a>
+    </div>
+</div>
+
+<!-- ══════════════ HERO ══════════════ -->
+<section class="hero-section" id="hero">
+    <!-- Glow orbs -->
+    <div style="position:absolute;top:10%;left:15%;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(124,58,237,0.12),transparent 70%);pointer-events:none;"></div>
+    <div style="position:absolute;bottom:15%;right:10%;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(6,182,212,0.1),transparent 70%);pointer-events:none;"></div>
+
+    <div style="position:relative;z-index:2;width:100%;max-width:900px;margin:0 auto;">
+        <div class="hero-badge">
+            <span class="dot"></span>
+            🎓 Now with AI-powered study plans &amp; quizzes
+        </div>
+
+        <h1 class="hero-h1">
+            Learn Smarter,<br>
+            Not Harder with<br>
+            <span class="word-ai">AI Tutoring</span>
+        </h1>
+
+        <p class="hero-sub">
+            Get instant answers, personalized quizzes, flashcards, and a week-by-week study plan — all powered by cutting-edge AI. Designed for NEET, JEE, UPSC, SSC &amp; more.
+        </p>
+
+        <div class="hero-cta">
+            <a href="register.php" class="btn-hero-primary">
+                <i class="fas fa-rocket"></i> Start for Free
+            </a>
+            <a href="login.php" class="btn-hero-outline">
+                <i class="fas fa-sign-in-alt"></i> Sign In
+            </a>
+        </div>
+
+        <!-- Proof strip -->
+        <div class="hero-proof">
+            <div class="proof-item">
+                <div class="avatar-stack">
+                    <?php
+                    $initials = ['R','P','A','S','M'];
+                    $colors   = ['var(--grad-purple)','var(--grad-cyan)','var(--grad-pink)','var(--grad-green)','var(--grad-orange)'];
+                    foreach ($initials as $i => $ini): ?>
+                    <div class="av" style="background:<?php echo $colors[$i]; ?>"><?php echo $ini; ?></div>
+                    <?php endforeach; ?>
                 </div>
-                <div>
-                    <a href="login.php" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-full font-medium mr-3 transition duration-300 transform hover:scale-105">
-                        <i class="fas fa-sign-in-alt mr-1"></i> Login
-                    </a>
-                    <a href="register.php" class="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-6 py-2 rounded-full font-medium transition duration-300 transform hover:scale-105">
-                        <i class="fas fa-user-plus mr-1"></i> Register
-                    </a>
-                </div>
+                <div><strong>10,000+</strong> students enrolled</div>
+            </div>
+            <div class="proof-divider"></div>
+            <div class="proof-item"><strong>⭐ 4.9/5</strong> average rating</div>
+            <div class="proof-divider"></div>
+            <div class="proof-item"><i class="fas fa-check-circle" style="color:var(--neon-green);"></i> <strong>Free</strong> to get started</div>
+        </div>
+
+        <!-- Floating mini-cards -->
+        <div class="hero-cards-wrap">
+            <div class="float-card">
+                <div class="fc-icon" style="background:rgba(16,185,129,0.15);color:#6ee7b7;"><i class="fas fa-check-circle"></i></div>
+                <div class="fc-label">Today's Sessions</div>
+                <div class="fc-val">3 completed ✅</div>
+            </div>
+            <div class="float-card" style="text-align:right;">
+                <div class="fc-icon" style="background:rgba(245,158,11,0.15);color:#fcd34d;margin-left:auto;"><i class="fas fa-fire"></i></div>
+                <div class="fc-label">Day Streak</div>
+                <div class="fc-val">🔥 12 days</div>
+            </div>
+            <div class="float-card" style="text-align:center;">
+                <div class="fc-icon" style="background:rgba(124,58,237,0.15);color:var(--neon-purple-lt);margin:0 auto 0.5rem;"><i class="fas fa-robot"></i></div>
+                <div class="fc-label">AI Answer ready</div>
+                <div class="fc-val" style="font-size:0.8rem;color:var(--text-secondary);font-weight:400;">"Explain Newton's 2nd law with examples..."</div>
             </div>
         </div>
-    </nav>
+    </div>
 
-    <!-- Hero Section -->
-    <section class="hero-bg min-h-screen flex items-center pt-16">
-        <!-- Floating shapes -->
-        <div class="floating-shape w-64 h-64 bg-blue-300 top-20 left-10"></div>
-        <div class="floating-shape w-48 h-48 bg-purple-300 bottom-20 right-10"></div>
-        <div class="floating-shape w-32 h-32 bg-pink-300 top-1/3 right-1/4"></div>
-        
-        <div class="container mx-auto px-4 text-center text-white relative z-10">
-            <div class="animate__animated animate__fadeInDown">
-                <h1 class="text-5xl md:text-7xl font-bold mb-6">
-                    Learn with <span class="animated-text">AI-Powered</span> Animations
-                </h1>
-                <p class="text-xl md:text-2xl mb-8 max-w-3xl mx-auto">
-                    Transform your learning experience with cutting-edge AI technology that explains complex concepts through interactive animated visuals.
-                </p>
+    <div class="scroll-indicator">
+        <div class="scroll-dot"></div>
+        <span>Scroll</span>
+    </div>
+</section>
+
+<!-- ══════════════ STATS BAND ══════════════ -->
+<div class="stats-band">
+    <div class="stats-band-inner">
+        <?php
+        $stats = [
+            ['50K+','Students Enrolled','fas fa-graduation-cap'],
+            ['1M+','Questions Answered','fas fa-question-circle'],
+            ['500+','Topics Covered','fas fa-book-open'],
+            ['98%','Satisfaction Rate','fas fa-star'],
+        ];
+        foreach ($stats as $s): ?>
+        <div class="stat-band-item reveal">
+            <div class="stat-band-num" data-target="<?php echo $s[0]; ?>"><?php echo $s[0]; ?></div>
+            <div style="font-size:0.8125rem;color:var(--text-muted);margin-top:0.35rem;"><i class="<?php echo $s[2]; ?>" style="color:var(--neon-purple-lt);margin-right:0.35rem;"></i><?php echo $s[1]; ?></div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+
+<!-- ══════════════ FEATURES ══════════════ -->
+<section class="section" id="features">
+    <div class="section-inner">
+        <div style="max-width:580px;" class="reveal">
+            <div class="section-label"><i class="fas fa-bolt"></i> Features</div>
+            <h2 class="section-h2">Everything you need to <em>ace</em> your exams</h2>
+            <p class="section-sub">From instant AI answers to gamified study tools — we have every angle covered.</p>
+        </div>
+        <div class="features-grid">
+            <?php
+            $features = [
+                ['fas fa-robot','AI Instant Answers','Ask any question and get a detailed, step-by-step explanation within seconds. Powered by top AI models.','var(--grad-purple)','rgba(124,58,237,0.12)','Ask a question →'],
+                ['fas fa-clipboard-check','AI Quizzes','Generate custom quizzes on any topic with adaptive difficulty. Track scores and improve over time.','var(--grad-cyan)','rgba(6,182,212,0.12)','Try a quiz →'],
+                ['fas fa-layer-group','Smart Flashcards','Create and review flashcards with spaced repetition. Tap to flip, mark difficulty, study smarter.','var(--grad-pink)','rgba(236,72,153,0.12)','Make flashcards →'],
+                ['fas fa-calendar-alt','Study Planner','Build exam-focused weekly plans with Pomodoro sessions, daily goals, and progress tracking.','var(--grad-orange)','rgba(249,115,22,0.12)','Plan your week →'],
+                ['fas fa-trophy','Leaderboard & XP','Earn points for questions, quizzes, and streaks. Climb the ranks and compete with classmates.','var(--grad-yellow)','rgba(245,158,11,0.12)','See rankings →'],
+                ['fas fa-sticky-note','Smart Notes','Rich text notes organized by subject. Auto-linked to your question history for quick reference.','var(--grad-green)','rgba(16,185,129,0.12)','Take notes →'],
+            ];
+            foreach ($features as $i => $f): ?>
+            <div class="feat-card reveal" style="--feat-grad:<?php echo $f[3]; ?>;--feat-bg:<?php echo $f[4]; ?>;animation-delay:<?php echo $i*0.08; ?>s;">
+                <div class="feat-icon"><i class="<?php echo $f[0]; ?>" style="background:<?php echo $f[3]; ?>;-webkit-background-clip:text;-webkit-text-fill-color:transparent;"></i></div>
+                <h3><?php echo $f[1]; ?></h3>
+                <p><?php echo $f[2]; ?></p>
+                <a href="register.php" class="feat-link"><?php echo $f[5]; ?> <i class="fas fa-arrow-right"></i></a>
             </div>
-            <div class="animate__animated animate__fadeInUp animate__delay-1s">
-                <a href="register.php" class="bg-white text-blue-600 px-8 py-4 rounded-full text-xl font-bold hover:bg-blue-100 transition duration-300 transform hover:scale-105 shadow-xl inline-flex items-center">
-                    <i class="fas fa-rocket mr-3"></i> Start Learning Now
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+
+<!-- ══════════════ HOW IT WORKS ══════════════ -->
+<section class="section" id="how-it-works" style="background:rgba(124,58,237,0.04);border-top:1px solid var(--border);border-bottom:1px solid var(--border);">
+    <div class="section-inner">
+        <div style="text-align:center;max-width:580px;margin:0 auto;" class="reveal">
+            <div class="section-label" style="margin-left:auto;margin-right:auto;"><i class="fas fa-map"></i> How It Works</div>
+            <h2 class="section-h2">Up and running in <em>4 steps</em></h2>
+            <p class="section-sub" style="margin:0 auto;">No complicated setup. Just create an account and start learning.</p>
+        </div>
+        <div class="steps-wrap">
+            <?php
+            $steps = [
+                ['fas fa-user-plus','1','Sign Up Free','Create your account in under 30 seconds. No credit card required.','rgba(124,58,237,0.12)','rgba(124,58,237,0.25)','var(--grad-purple)'],
+                ['fas fa-tags','2','Choose Your Exam','Pick your category — NEET, JEE, UPSC, SSC, Banking, or School.','rgba(6,182,212,0.12)','rgba(6,182,212,0.25)','var(--grad-cyan)'],
+                ['fas fa-question-circle','3','Ask AI Anything','Type your question or upload an image. AI explains with full detail.','rgba(16,185,129,0.12)','rgba(16,185,129,0.25)','var(--grad-green)'],
+                ['fas fa-chart-line','4','Track & Improve','Use quizzes, flashcards, and analytics to accelerate your progress.','rgba(236,72,153,0.12)','rgba(236,72,153,0.25)','var(--grad-pink)'],
+            ];
+            foreach ($steps as $i => $s): ?>
+            <div class="step-item reveal" style="animation-delay:<?php echo $i*0.1; ?>s;--step-bg:<?php echo $s[4]; ?>;--step-border:<?php echo $s[5]; ?>;--step-bg-h:<?php echo $s[6]; ?>">
+                <div class="step-num">
+                    <i class="<?php echo $s[0]; ?>" style="background:<?php echo $s[6]; ?>;-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-size:1.4rem;"></i>
+                    <span style="position:absolute;top:-8px;right:-4px;width:22px;height:22px;border-radius:50%;background:<?php echo $s[6]; ?>;color:#fff;font-size:0.65rem;font-weight:800;display:flex;align-items:center;justify-content:center;"><?php echo $s[1]; ?></span>
+                </div>
+                <h3><?php echo $s[2]; ?></h3>
+                <p><?php echo $s[3]; ?></p>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+
+<!-- ══════════════ EXAM MARQUEE ══════════════ -->
+<section class="section" id="exams" style="padding-bottom:50px;">
+    <div class="section-inner">
+        <div style="text-align:center;" class="reveal">
+            <div class="section-label" style="margin:0 auto 1.25rem;"><i class="fas fa-graduation-cap"></i> Exam Categories</div>
+            <h2 class="section-h2">Coverage across <em>all major exams</em></h2>
+        </div>
+        <div class="marquee-wrap reveal">
+            <?php
+            $examTags = [
+                ['⚕️','NEET'],['⚛️','JEE Main'],['⚛️','JEE Advanced'],['🏛️','UPSC'],['📋','SSC CGL'],
+                ['🏦','IBPS PO'],['🏦','SBI Clerk'],['🚂','RRB NTPC'],['👮','CRPF'],['🏫','CBSE Class 10'],
+                ['🏫','CBSE Class 12'],['📐','CAT'],['⚕️','AIIMS'],['📊','CA Foundation'],['🔬','NEET PG'],
+            ];
+            // Duplicate for seamless loop
+            $doubled = array_merge($examTags,$examTags);
+            ?>
+            <div class="marquee-track">
+                <?php foreach ($doubled as $et): ?>
+                <div class="exam-tag"><?php echo $et[0]; ?> <?php echo $et[1]; ?></div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ══════════════ TESTIMONIALS ══════════════ -->
+<section class="section" id="testimonials" style="padding-top:60px;">
+    <div class="section-inner">
+        <div style="text-align:center;max-width:580px;margin:0 auto;" class="reveal">
+            <div class="section-label" style="margin:0 auto 1.25rem;"><i class="fas fa-comment-dots"></i> Reviews</div>
+            <h2 class="section-h2">Students who <em>believe in it</em></h2>
+        </div>
+        <div class="testi-grid">
+            <?php
+            $testimonials = [
+                ['Priya Sharma','NEET 2024 Aspirant','rgba(124,58,237,0.15)','#a78bfa','P',5,"The AI explanations are mind-blowing. I used to struggle with Organic Chemistry — now I actually enjoy it. The animations and concept breakdowns helped me crack NEET!"],
+                ['Rahul Patel','JEE Main Student','rgba(6,182,212,0.15)','#67e8f9','R',5,"Daily quizzes and the leaderboard keep me competitive. I jumped from air 50,000 to top 5,000 in mock tests in just 3 months. Absolutely recommend."],
+                ['Anjali Gupta','UPSC Civil Services','rgba(236,72,153,0.15)','#f9a8d4','A',5,"The study planner is the killer feature. It built my entire GS3 schedule around my exam date. Cleared UPSC Prelims on my first attempt!"],
+                ['Arjun Mehta','SSC CGL Qualifier','rgba(16,185,129,0.15)','#6ee7b7','A',4,"Flashcards + spaced repetition helped me memorize hundreds of facts. The gamification keeps you going when motivation dips. Really solid platform."],
+                ['Sneha Reddy','IBPS PO Cleared','rgba(249,115,22,0.15)','#fdba74','S',5,"Asked questions about banking aptitude formulas and got step-by-step solutions instantly. The note-taking integration is brilliant for revision."],
+                ['Karan Singh','Class 12 CBSE Board','rgba(245,158,11,0.15)','#fcd34d','K',5,"Used it for Physics and Chemistry boards. The AI breaks down NCERT concepts better than any coaching book. Scored 97% in Physics!"],
+            ];
+            foreach ($testimonials as $i => $t): ?>
+            <div class="testi-card reveal" style="animation-delay:<?php echo $i*0.07; ?>s;">
+                <div class="testi-stars">
+                    <?php for($s=0;$s<5;$s++): ?>
+                    <i class="fas fa-star testi-star" style="<?php echo $s>=$t[5]?'opacity:0.3;':''; ?>"></i>
+                    <?php endfor; ?>
+                </div>
+                <p class="testi-text">"<?php echo $t[6]; ?>"</p>
+                <div class="testi-author">
+                    <div class="testi-av" style="background:<?php echo $t[2]; ?>;color:<?php echo $t[3]; ?>;border:1px solid <?php echo str_replace('0.15','0.3',$t[2]); ?>;"><?php echo $t[4]; ?></div>
+                    <div>
+                        <div class="testi-name"><?php echo $t[0]; ?></div>
+                        <div class="testi-role"><?php echo $t[1]; ?></div>
+                    </div>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+
+<!-- ══════════════ CTA ══════════════ -->
+<section class="cta-section">
+    <div class="cta-inner reveal">
+        <div style="font-size:3rem;margin-bottom:1rem;">🚀</div>
+        <h2>Ready to level up?</h2>
+        <p>Join 10,000+ students already learning smarter. It's completely free to start.</p>
+        <div class="cta-btns">
+            <a href="register.php" class="btn-hero-primary" style="border-radius:100px;padding:1rem 2.25rem;font-size:1.0625rem;display:inline-flex;align-items:center;gap:0.5rem;font-weight:700;background:var(--grad-purple);color:#fff;box-shadow:0 8px 40px rgba(124,58,237,0.6);text-decoration:none;transition:all 0.25s;">
+                <i class="fas fa-user-plus"></i> Create Free Account
+            </a>
+            <a href="login.php" class="btn-hero-outline" style="border-radius:100px;padding:1rem 2.25rem;font-size:1.0625rem;display:inline-flex;align-items:center;gap:0.5rem;font-weight:700;background:transparent;color:#fff;border:1px solid rgba(255,255,255,0.25);text-decoration:none;transition:all 0.25s;backdrop-filter:blur(8px);">
+                <i class="fas fa-sign-in-alt"></i> Sign In
+            </a>
+        </div>
+        <p style="margin-top:1.5rem;font-size:0.8125rem;color:var(--text-muted);">No credit card · Cancel anytime · 100% free core features</p>
+    </div>
+</section>
+
+<!-- ══════════════ FOOTER ══════════════ -->
+<footer class="lp-footer">
+    <div class="lp-footer-grid">
+        <div>
+            <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:1rem;">
+                <div class="lp-brand-icon" style="width:34px;height:34px;"><i class="fas fa-graduation-cap" style="font-size:0.95rem;"></i></div>
+                <span style="font-size:1.2rem;font-weight:900;color:var(--text-primary);">AI<span style="color:var(--neon-purple-lt);">Learn</span></span>
+            </div>
+            <p style="font-size:0.875rem;color:var(--text-muted);line-height:1.65;max-width:280px;margin-bottom:1.5rem;">Revolutionizing exam preparation with AI-powered personalized learning for every student.</p>
+            <div style="display:flex;gap:0.6rem;">
+                <?php foreach(['fab fa-twitter','fab fa-instagram','fab fa-linkedin-in','fab fa-youtube'] as $ic): ?>
+                <a href="#" class="social-icon">
+                    <i class="<?php echo $ic; ?>"></i>
                 </a>
-                <div class="mt-6 flex justify-center space-x-4">
-                    <div class="bg-black bg-opacity-20 px-4 py-2 rounded-full">
-                        <i class="fas fa-users mr-2"></i> 10,000+ Students
-                    </div>
-                    <div class="bg-black bg-opacity-20 px-4 py-2 rounded-full">
-                        <i class="fas fa-check-circle mr-2"></i> 98% Satisfaction
-                    </div>
-                </div>
+                <?php endforeach; ?>
             </div>
         </div>
-    </section>
-
-    <!-- Stats Section -->
-    <section class="py-12 bg-white">
-        <div class="container mx-auto px-4">
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
-                <div class="stats-card bg-gradient-to-br from-blue-50 to-indigo-50 p-6 rounded-xl text-center shadow-md">
-                    <i class="fas fa-graduation-cap text-3xl text-blue-500 mb-3"></i>
-                    <div class="text-3xl font-bold text-gray-800">50K+</div>
-                    <div class="text-gray-600">Students</div>
-                </div>
-                <div class="stats-card bg-gradient-to-br from-purple-50 to-pink-50 p-6 rounded-xl text-center shadow-md">
-                    <i class="fas fa-question-circle text-3xl text-purple-500 mb-3"></i>
-                    <div class="text-3xl font-bold text-gray-800">100K+</div>
-                    <div class="text-gray-600">Questions Answered</div>
-                </div>
-                <div class="stats-card bg-gradient-to-br from-green-50 to-teal-50 p-6 rounded-xl text-center shadow-md">
-                    <i class="fas fa-book text-3xl text-green-500 mb-3"></i>
-                    <div class="text-3xl font-bold text-gray-800">500+</div>
-                    <div class="text-gray-600">Topics Covered</div>
-                </div>
-                <div class="stats-card bg-gradient-to-br from-yellow-50 to-orange-50 p-6 rounded-xl text-center shadow-md">
-                    <i class="fas fa-star text-3xl text-yellow-500 mb-3"></i>
-                    <div class="text-3xl font-bold text-gray-800">4.9/5</div>
-                    <div class="text-gray-600">Average Rating</div>
-                </div>
-            </div>
+        <div>
+            <h4>Platform</h4>
+            <ul class="lp-footer-links">
+                <?php foreach(['Ask AI','Quizzes','Flashcards','Notes','Study Planner','Leaderboard'] as $lnk): ?>
+                <li><a href="register.php"><?php echo $lnk; ?></a></li>
+                <?php endforeach; ?>
+            </ul>
         </div>
-    </section>
-
-    <!-- Features Section -->
-    <section class="py-16 bg-gray-50">
-        <div class="container mx-auto px-4">
-            <div class="text-center mb-16">
-                <h2 class="text-4xl font-bold text-gray-800 mb-4">Why Choose Our Platform?</h2>
-                <p class="text-xl text-gray-600 max-w-2xl mx-auto">
-                    Experience the future of learning with our innovative AI-powered animated platform
-                </p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
-                <div class="feature-card bg-white p-8 rounded-2xl shadow-lg transition duration-500 ease-in-out transform hover:-translate-y-2">
-                    <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-6">
-                        <i class="fas fa-robot text-blue-500 text-2xl"></i>
-                    </div>
-                    <h3 class="text-2xl font-bold mb-4 text-gray-800">AI-Powered Explanations</h3>
-                    <p class="text-gray-600 mb-4">
-                        Get detailed explanations for your questions powered by advanced AI models including OpenAI, Gemini, and Claude.
-                    </p>
-                    <div class="flex items-center text-blue-500 font-medium">
-                        <span>Learn More</span>
-                        <i class="fas fa-arrow-right ml-2"></i>
-                    </div>
-                </div>
-                <div class="feature-card bg-white p-8 rounded-2xl shadow-lg transition duration-500 ease-in-out transform hover:-translate-y-2">
-                    <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mb-6">
-                        <i class="fas fa-film text-purple-500 text-2xl"></i>
-                    </div>
-                    <h3 class="text-2xl font-bold mb-4 text-gray-800">Animated Learning</h3>
-                    <p class="text-gray-600 mb-4">
-                        Visualize complex concepts with interactive animations and diagrams that make learning engaging and memorable.
-                    </p>
-                    <div class="flex items-center text-purple-500 font-medium">
-                        <span>Learn More</span>
-                        <i class="fas fa-arrow-right ml-2"></i>
-                    </div>
-                </div>
-                <div class="feature-card bg-white p-8 rounded-2xl shadow-lg transition duration-500 ease-in-out transform hover:-translate-y-2">
-                    <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-6">
-                        <i class="fas fa-clipboard-list text-green-500 text-2xl"></i>
-                    </div>
-                    <h3 class="text-2xl font-bold mb-4 text-gray-800">Exam Preparation</h3>
-                    <p class="text-gray-600 mb-4">
-                        Tailored content for NEET, JEE, Government Exams, and School curriculum with personalized study plans.
-                    </p>
-                    <div class="flex items-center text-green-500 font-medium">
-                        <span>Learn More</span>
-                        <i class="fas fa-arrow-right ml-2"></i>
-                    </div>
-                </div>
-            </div>
+        <div>
+            <h4>Exams</h4>
+            <ul class="lp-footer-links">
+                <?php foreach(['NEET','JEE Main','UPSC','SSC CGL','IBPS PO','CBSE Board'] as $ex): ?>
+                <li><a href="register.php"><?php echo $ex; ?></a></li>
+                <?php endforeach; ?>
+            </ul>
         </div>
-    </section>
-
-    <!-- How It Works -->
-    <section class="py-16 bg-white">
-        <div class="container mx-auto px-4">
-            <div class="text-center mb-16">
-                <h2 class="text-4xl font-bold text-gray-800 mb-4">How It Works</h2>
-                <p class="text-xl text-gray-600 max-w-2xl mx-auto">
-                    Get started in four simple steps and transform your learning journey
-                </p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-                <div class="text-center group">
-                    <div class="relative mb-8">
-                        <div class="w-20 h-20 bg-blue-500 rounded-full flex items-center justify-center mx-auto text-white text-2xl font-bold group-hover:bg-blue-600 transition duration-300">
-                            1
-                        </div>
-                        <div class="absolute inset-0 w-20 h-20 border-4 border-blue-200 rounded-full mx-auto opacity-0 group-hover:opacity-100 transition duration-300 animate-ping"></div>
-                    </div>
-                    <h3 class="text-xl font-bold mb-3 text-gray-800">Sign Up</h3>
-                    <p class="text-gray-600">
-                        Create your account and choose your exam category and subjects.
-                    </p>
-                </div>
-                <div class="text-center group">
-                    <div class="relative mb-8">
-                        <div class="w-20 h-20 bg-purple-500 rounded-full flex items-center justify-center mx-auto text-white text-2xl font-bold group-hover:bg-purple-600 transition duration-300">
-                            2
-                        </div>
-                        <div class="absolute inset-0 w-20 h-20 border-4 border-purple-200 rounded-full mx-auto opacity-0 group-hover:opacity-100 transition duration-300 animate-ping"></div>
-                    </div>
-                    <h3 class="text-xl font-bold mb-3 text-gray-800">Ask Question</h3>
-                    <p class="text-gray-600">
-                        Type your question or upload an image of your doubt with detailed context.
-                    </p>
-                </div>
-                <div class="text-center group">
-                    <div class="relative mb-8">
-                        <div class="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto text-white text-2xl font-bold group-hover:bg-green-600 transition duration-300">
-                            3
-                        </div>
-                        <div class="absolute inset-0 w-20 h-20 border-4 border-green-200 rounded-full mx-auto opacity-0 group-hover:opacity-100 transition duration-300 animate-ping"></div>
-                    </div>
-                    <h3 class="text-xl font-bold mb-3 text-gray-800">AI Analysis</h3>
-                    <p class="text-gray-600">
-                        Our AI analyzes your question and generates a comprehensive explanation.
-                    </p>
-                </div>
-                <div class="text-center group">
-                    <div class="relative mb-8">
-                        <div class="w-20 h-20 bg-pink-500 rounded-full flex items-center justify-center mx-auto text-white text-2xl font-bold group-hover:bg-pink-600 transition duration-300">
-                            4
-                        </div>
-                        <div class="absolute inset-0 w-20 h-20 border-4 border-pink-200 rounded-full mx-auto opacity-0 group-hover:opacity-100 transition duration-300 animate-ping"></div>
-                    </div>
-                    <h3 class="text-xl font-bold mb-3 text-gray-800">Animated Result</h3>
-                    <p class="text-gray-600">
-                        View animated explanation to understand concepts visually with interactive elements.
-                    </p>
-                </div>
-            </div>
+        <div>
+            <h4>Company</h4>
+            <ul class="lp-footer-links">
+                <?php foreach(['About Us','Blog','Privacy Policy','Terms of Service','Contact Us','Help Center'] as $co): ?>
+                <li><a href="#"><?php echo $co; ?></a></li>
+                <?php endforeach; ?>
+            </ul>
         </div>
-    </section>
+    </div>
+    <div class="lp-footer-bottom">
+        <p>&copy; <?php echo date('Y'); ?> AILearn Platform. All rights reserved.</p>
+        <p style="font-size:0.8125rem;color:var(--text-muted);">Made with ❤️ for students everywhere</p>
+    </div>
+</footer>
 
-    <!-- Testimonials -->
-    <section class="py-16 bg-gradient-to-r from-blue-50 to-purple-50">
-        <div class="container mx-auto px-4">
-            <div class="text-center mb-16">
-                <h2 class="text-4xl font-bold text-gray-800 mb-4">What Students Say</h2>
-                <p class="text-xl text-gray-600 max-w-2xl mx-auto">
-                    Hear from students who have transformed their learning experience
-                </p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-                <div class="bg-white p-8 rounded-2xl shadow-lg">
-                    <div class="flex items-center mb-4">
-                        <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-                            <i class="fas fa-user text-blue-500"></i>
-                        </div>
-                        <div class="ml-4">
-                            <h4 class="font-bold text-gray-800">Priya Sharma</h4>
-                            <p class="text-gray-600 text-sm">NEET Aspirant</p>
-                        </div>
-                    </div>
-                    <div class="flex text-yellow-400 mb-4">
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                    </div>
-                    <p class="text-gray-600 italic">
-                        "This platform helped me understand complex biology concepts through amazing animations. My NEET score improved by 30%!"
-                    </p>
-                </div>
-                <div class="bg-white p-8 rounded-2xl shadow-lg">
-                    <div class="flex items-center mb-4">
-                        <div class="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
-                            <i class="fas fa-user text-purple-500"></i>
-                        </div>
-                        <div class="ml-4">
-                            <h4 class="font-bold text-gray-800">Rahul Patel</h4>
-                            <p class="text-gray-600 text-sm">JEE Main Student</p>
-                        </div>
-                    </div>
-                    <div class="flex text-yellow-400 mb-4">
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star-half-alt"></i>
-                    </div>
-                    <p class="text-gray-600 italic">
-                        "The AI explanations are incredibly detailed and the animations make difficult physics concepts easy to grasp. Highly recommended!"
-                    </p>
-                </div>
-                <div class="bg-white p-8 rounded-2xl shadow-lg">
-                    <div class="flex items-center mb-4">
-                        <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-                            <i class="fas fa-user text-green-500"></i>
-                        </div>
-                        <div class="ml-4">
-                            <h4 class="font-bold text-gray-800">Anjali Gupta</h4>
-                            <p class="text-gray-600 text-sm">UPSC Aspirant</p>
-                        </div>
-                    </div>
-                    <div class="flex text-yellow-400 mb-4">
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                        <i class="fas fa-star"></i>
-                    </div>
-                    <p class="text-gray-600 italic">
-                        "As a government exam aspirant, this platform simplified my GS preparation with excellent visual explanations. Cleared prelims in first attempt!"
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
+<!-- Back to top -->
+<button id="btt" onclick="window.scrollTo({top:0,behavior:'smooth'})"><i class="fas fa-arrow-up"></i></button>
 
-    <!-- CTA Section -->
-    <section class="py-20 bg-gradient-to-r from-blue-600 to-purple-700 text-white">
-        <div class="container mx-auto px-4 text-center">
-            <h2 class="text-4xl font-bold mb-6">Ready to Transform Your Learning?</h2>
-            <p class="text-xl mb-8 max-w-2xl mx-auto">
-                Join thousands of students who are already learning smarter with our AI-powered platform
-            </p>
-            <div class="flex flex-col sm:flex-row justify-center gap-4">
-                <a href="register.php" class="bg-white text-blue-600 px-8 py-4 rounded-full text-xl font-bold hover:bg-blue-100 transition duration-300 transform hover:scale-105 shadow-xl inline-flex items-center justify-center">
-                    <i class="fas fa-user-plus mr-3"></i> Create Free Account
-                </a>
-                <a href="login.php" class="bg-transparent border-2 border-white text-white px-8 py-4 rounded-full text-xl font-bold hover:bg-white hover:text-blue-600 transition duration-300 transform hover:scale-105 inline-flex items-center justify-center">
-                    <i class="fas fa-play-circle mr-3"></i> Watch Demo
-                </a>
-            </div>
-        </div>
-    </section>
+<script>
+/* ════════════════════════════════════════════
+   LANDING PAGE SCRIPTS
+════════════════════════════════════════════ */
 
-    <!-- Footer -->
-    <footer class="bg-gray-900 text-white py-12">
-        <div class="container mx-auto px-4">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
-                <div>
-                    <div class="flex items-center mb-4">
-                        <i class="fas fa-robot text-blue-500 text-2xl mr-2"></i>
-                        <h3 class="text-2xl font-bold">AI<span class="text-blue-500">Learn</span></h3>
-                    </div>
-                    <p class="text-gray-400 mb-4">
-                        Revolutionizing education with AI-powered animated learning experiences.
-                    </p>
-                    <div class="flex space-x-4">
-                        <a href="#" class="text-gray-400 hover:text-white">
-                            <i class="fab fa-facebook-f"></i>
-                        </a>
-                        <a href="#" class="text-gray-400 hover:text-white">
-                            <i class="fab fa-twitter"></i>
-                        </a>
-                        <a href="#" class="text-gray-400 hover:text-white">
-                            <i class="fab fa-instagram"></i>
-                        </a>
-                        <a href="#" class="text-gray-400 hover:text-white">
-                            <i class="fab fa-linkedin-in"></i>
-                        </a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="text-lg font-bold mb-4">Quick Links</h4>
-                    <ul class="space-y-2">
-                        <li><a href="#" class="text-gray-400 hover:text-white">Home</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">About Us</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">Courses</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">Blog</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">Contact</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="text-lg font-bold mb-4">Exams</h4>
-                    <ul class="space-y-2">
-                        <li><a href="#" class="text-gray-400 hover:text-white">NEET</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">JEE Main</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">UPSC</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">SSC</a></li>
-                        <li><a href="#" class="text-gray-400 hover:text-white">Banking</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="text-lg font-bold mb-4">Contact Info</h4>
-                    <ul class="space-y-2 text-gray-400">
-                        <li class="flex items-start">
-                            <i class="fas fa-map-marker-alt mt-1 mr-3"></i>
-                            <span>123 Education Street, Learning City, LC 10001</span>
-                        </li>
-                        <li class="flex items-center">
-                            <i class="fas fa-phone mr-3"></i>
-                            <span>+1 (555) 123-4567</span>
-                        </li>
-                        <li class="flex items-center">
-                            <i class="fas fa-envelope mr-3"></i>
-                            <span>info@ailearn.com</span>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-            <div class="border-t border-gray-800 mt-8 pt-8 text-center text-gray-400">
-                <p>&copy; 2025 AI Learning Platform. All rights reserved.</p>
-            </div>
-        </div>
-    </footer>
+// ── Particle Canvas ──
+(function(){
+    const canvas = document.getElementById('bgCanvas');
+    const ctx    = canvas.getContext('2d');
+    let W, H, particles = [];
 
-    <!-- Back to Top Button -->
-    <button id="backToTop" class="fixed bottom-6 right-6 bg-blue-500 text-white p-3 rounded-full shadow-lg hover:bg-blue-600 transition duration-300 opacity-0 invisible">
-        <i class="fas fa-arrow-up"></i>
-    </button>
+    function resize(){ W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight; }
+    resize(); window.addEventListener('resize', resize);
 
-    <!-- JavaScript for scroll effects -->
-    <script>
-        // Back to top button
-        const backToTopButton = document.getElementById('backToTop');
-        
-        window.addEventListener('scroll', () => {
-            if (window.pageYOffset > 300) {
-                backToTopButton.classList.remove('opacity-0', 'invisible');
-                backToTopButton.classList.add('opacity-100', 'visible');
-            } else {
-                backToTopButton.classList.remove('opacity-100', 'visible');
-                backToTopButton.classList.add('opacity-0', 'invisible');
+    const COLORS = ['rgba(124,58,237,0.4)','rgba(6,182,212,0.35)','rgba(236,72,153,0.3)','rgba(16,185,129,0.25)'];
+
+    function createParticle(){ return { x:Math.random()*W, y:Math.random()*H, r:Math.random()*1.8+0.3, vx:(Math.random()-0.5)*0.3, vy:(Math.random()-0.5)*0.3, col:COLORS[Math.floor(Math.random()*COLORS.length)], life:1, decay:Math.random()*0.003+0.001 }; }
+
+    for(let i=0;i<80;i++) particles.push(createParticle());
+
+    // Mouse parallax
+    let mx=W/2, my=H/2;
+    window.addEventListener('mousemove', e=>{ mx=e.clientX; my=e.clientY; });
+
+    function draw(){
+        ctx.clearRect(0,0,W,H);
+        // Subtle grid dots
+        ctx.fillStyle='rgba(255,255,255,0.025)';
+        for(let gx=0;gx<W;gx+=60) for(let gy=0;gy<H;gy+=60) { ctx.beginPath(); ctx.arc(gx,gy,1,0,Math.PI*2); ctx.fill(); }
+
+        // Particles & connections
+        particles.forEach((p,i)=>{
+            p.x+=p.vx; p.y+=p.vy;
+            if(p.x<0||p.x>W) p.vx*=-1;
+            if(p.y<0||p.y>H) p.vy*=-1;
+            ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+            ctx.fillStyle=p.col; ctx.fill();
+            // Connect nearby
+            for(let j=i+1;j<particles.length;j++){
+                const q=particles[j];
+                const dx=p.x-q.x, dy=p.y-q.y, dist=Math.sqrt(dx*dx+dy*dy);
+                if(dist<120){ ctx.strokeStyle=`rgba(124,58,237,${0.15*(1-dist/120)})`; ctx.lineWidth=0.5; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke(); }
             }
         });
-        
-        backToTopButton.addEventListener('click', () => {
-            window.scrollTo({
-                top: 0,
-                behavior: 'smooth'
+        requestAnimationFrame(draw);
+    }
+    draw();
+})();
+
+// ── Navbar scroll effect ──
+const nav = document.getElementById('lpNav');
+window.addEventListener('scroll', ()=>{
+    if(window.scrollY > 50) nav.classList.add('scrolled');
+    else nav.classList.remove('scrolled');
+    // Back to top
+    const btt = document.getElementById('btt');
+    btt.classList.toggle('show', window.scrollY > 400);
+});
+
+// ── Mobile menu ──
+document.getElementById('menuBtn').addEventListener('click', function(){
+    const m = document.getElementById('mobileMenu');
+    const open = m.style.display !== 'none';
+    m.style.display = open ? 'none' : 'block';
+    this.innerHTML = open ? '<i class="fas fa-bars"></i>' : '<i class="fas fa-times"></i>';
+});
+
+// ── Smooth scroll for nav links ──
+document.querySelectorAll('a[href^="#"]').forEach(a=>{
+    a.addEventListener('click', function(e){
+        const target = document.querySelector(this.getAttribute('href'));
+        if(target){ e.preventDefault(); target.scrollIntoView({behavior:'smooth', block:'start'}); }
+    });
+});
+
+// ── Intersection Observer (reveal + stat counter) ──
+const revealObs = new IntersectionObserver((entries)=>{
+    entries.forEach(entry=>{
+        if(entry.isIntersecting){
+            entry.target.classList.add('visible');
+            // Animate stats
+            entry.target.querySelectorAll('[data-target]').forEach(el=>{
+                const raw = el.dataset.target;
+                const num = parseFloat(raw.replace(/[^0-9.]/g,''));
+                const suffix = raw.replace(/[0-9.]/g,'');
+                if(!el._counted){
+                    el._counted = true;
+                    let s=0; const dur=1500; const start=performance.now();
+                    const tick=(now)=>{
+                        const p=Math.min((now-start)/dur,1);
+                        const ease=1-Math.pow(1-p,3);
+                        el.textContent = (num<10 ? (ease*num).toFixed(1) : Math.floor(ease*num)) + suffix;
+                        if(p<1) requestAnimationFrame(tick);
+                    };
+                    requestAnimationFrame(tick);
+                }
             });
-        });
-        
-        // Simple animation on scroll
-        document.addEventListener('DOMContentLoaded', function() {
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        entry.target.classList.add('animate__animated', 'animate__fadeInUp');
-                    }
-                });
-            }, {
-                threshold: 0.1
-            });
-            
-            document.querySelectorAll('.feature-card, .stats-card').forEach(card => {
-                observer.observe(card);
-            });
-        });
-    </script>
+        }
+    });
+},{ threshold:0.15 });
+document.querySelectorAll('.reveal').forEach(el=>revealObs.observe(el));
+
+// Also observe stat band
+revealObs.observe(document.querySelector('.stats-band'));
+
+// ── Typed hero text effect ──
+(function(){
+    const words = ['NEET','JEE Main','UPSC','SSC','Board Exams','Banking'];
+    const el = document.querySelector('.word-ai');
+    if(!el) return;
+    let wi=0, ci=0, deleting=false;
+    const baseText = 'AI Tutoring';
+    let extras = words[0];
+    function type(){
+        if(!deleting){ el.textContent = 'AI '+extras.slice(0,ci+1); ci++; if(ci>=extras.length){ deleting=true; setTimeout(type,1800); return; } }
+        else { el.textContent = 'AI '+extras.slice(0,ci-1); ci--; if(ci<=0){ deleting=false; wi=(wi+1)%words.length; extras=words[wi]; } }
+        setTimeout(type, deleting?60:100);
+    }
+    setTimeout(type,2500);
+})();
+
+// ── Tilt effect on feature cards ──
+document.querySelectorAll('.feat-card').forEach(card=>{
+    card.addEventListener('mousemove', function(e){
+        const r=this.getBoundingClientRect();
+        const x=(e.clientX-r.left)/r.width-0.5;
+        const y=(e.clientY-r.top)/r.height-0.5;
+        this.style.transform=`translateY(-6px) rotateX(${-y*8}deg) rotateY(${x*8}deg)`;
+    });
+    card.addEventListener('mouseleave', function(){ this.style.transform=''; });
+});
+</script>
 </body>
 </html>

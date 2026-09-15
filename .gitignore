@@ -1,18 +1,30 @@
-# Ignore uploaded student images/files but keep the directory configuration
-/uploads/*
-!/uploads/.htaccess
+﻿# ========================
+# Student AI Helper - .gitignore
+# ========================
 
-# OS generated files
-Thumbs.db
-ehthumbs.db
-Desktop.ini
+# Sensitive config (never commit DB credentials or API keys)
+includes/db.php
+
+# PHP backup files
+*.backup
+*.backup2
+*.backup3
+*.bak
+*.orig
+
+# Uploads (user-uploaded files)
+uploads/*
+!uploads/.gitkeep
+
+# OS files
 .DS_Store
+Thumbs.db
+desktop.ini
 
-# IDE and editor files
+# IDE files
 .vscode/
 .idea/
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.swp
+
+# Logs
+*.log
+error_log

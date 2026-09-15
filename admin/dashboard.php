@@ -1,392 +1,194 @@
 <?php
 require_once '../includes/auth.php';
-require_once '../includes/functions.php';
 require_once '../includes/db.php';
+require_once '../includes/functions.php';
 requireLogin();
+if (!isAdmin()) { header("Location: ../student/dashboard.php"); exit(); }
 
-if (!isAdmin()) {
-    header("Location: ../student/dashboard.php");
-    exit();
-}
-
-// Fetch dashboard statistics (with fallback to 0 if table doesn't exist)
 function getTableCount($conn, $table, $condition = '') {
     $sql = "SELECT COUNT(*) as c FROM " . $table;
-    if (!empty($condition)) {
-        $sql .= " WHERE " . $condition;
-    }
-    $result = $conn->query($sql);
-    if ($result === false) {
-        return 0;
-    }
-    return $result->fetch_assoc()['c'];
+    if ($condition) $sql .= " WHERE " . $condition;
+    $res = $conn->query($sql);
+    return ($res !== false) ? $res->fetch_assoc()['c'] : 0;
 }
 
-$total_users = getTableCount($conn, 'users', "role = 'user'");
-$total_questions = getTableCount($conn, 'questions');
-$total_categories = getTableCount($conn, 'categories');
-$total_quizzes = getTableCount($conn, 'quizzes');
+$total_users       = getTableCount($conn, 'users', "role = 'user'");
+$total_questions   = getTableCount($conn, 'questions');
+$total_quizzes     = getTableCount($conn, 'quizzes');
 $total_discussions = getTableCount($conn, 'discussions');
-$total_challenges = getTableCount($conn, 'daily_challenges');
+$total_notes       = getTableCount($conn, 'notes');
+$total_flashcards  = getTableCount($conn, 'flashcards');
 
-$recent_questions_result = $conn->query("SELECT q.id, q.question_text, u.name as user_name, q.created_at FROM questions q JOIN users u ON q.user_id = u.id ORDER BY q.created_at DESC LIMIT 5");
-$recent_questions = ($recent_questions_result !== false) ? $recent_questions_result->fetch_all(MYSQLI_ASSOC) : [];
+$recent_q_res = $conn->query("SELECT q.id, q.question_text, u.name as user_name, q.created_at FROM questions q JOIN users u ON q.user_id = u.id ORDER BY q.created_at DESC LIMIT 8");
+$recent_questions = ($recent_q_res !== false) ? $recent_q_res->fetch_all(MYSQLI_ASSOC) : [];
 
-$pageTitle = 'Admin Dashboard - AI Learning Platform';
+$recent_users_res = $conn->query("SELECT id, name, email, created_at FROM users WHERE role='user' ORDER BY created_at DESC LIMIT 5");
+$recent_users = ($recent_users_res !== false) ? $recent_users_res->fetch_all(MYSQLI_ASSOC) : [];
+
+$pageTitle = 'Admin Dashboard — AI Learning Platform';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <?php include '../includes/head.php'; ?>
-    <style>
-        .stats-card {
-            transition: all 0.3s ease;
-            transform-style: preserve-3d;
-            perspective: 1000px;
-        }
-        .stats-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-        }
-        .menu-card {
-            transition: all 0.3s ease;
-            border-radius: 15px;
-            overflow: hidden;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-        }
-        .menu-card:hover {
-            transform: translateY(-8px);
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-        }
-        .menu-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: linear-gradient(90deg, #667eea, #764ba2);
-            transform: scaleX(0);
-            transition: transform 0.3s ease;
-        }
-        .menu-card:hover::before {
-            transform: scaleX(1);
-        }
-        .recent-activity-item {
-            transition: all 0.2s ease;
-        }
-        .recent-activity-item:hover {
-            background-color: #f8fafc;
-            transform: translateX(5px);
-        }
-    </style>
+    <?php $cssPath = '../assets/css/style.css'; include '../includes/head.php'; ?>
 </head>
-<body class="bg-gray-50">
-    <?php include '../includes/admin_nav.php'; ?>
+<body>
 
-    <!-- Breadcrumb -->
-    <div class="container mx-auto px-4 py-4">
-        <nav class="text-sm text-gray-600">
-            <ol class="list-none p-0 inline-flex">
-                <li class="flex items-center">
-                    <a href="#" class="text-blue-600 hover:text-blue-800">
-                        <i class="fas fa-home mr-1"></i>Home
-                    </a>
-                    <span class="mx-2">/</span>
-                </li>
-                <li class="flex items-center">
-                    <span class="text-gray-500">Dashboard</span>
-                </li>
-            </ol>
-        </nav>
-    </div>
+<?php include '../includes/admin_nav.php'; ?>
 
-    <!-- Main Content -->
-    <div class="container mx-auto px-4 py-6">
-        <!-- Welcome Section -->
-        <div class="bg-white rounded-2xl shadow-lg p-6 mb-8 animate__animated animate__fadeInDown">
-            <div class="flex items-center justify-between">
+<div class="container main-content">
+    <!-- Hero -->
+    <div class="hero mb-4 animate-slideUp" style="background:linear-gradient(135deg,#1a0a2e,#0a1628);">
+        <div class="hero-content">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;">
                 <div>
-                    <h2 class="text-3xl font-bold text-gray-800 mb-2">Welcome back, <?php echo htmlspecialchars($_SESSION['name']); ?>!</h2>
-                    <p class="text-gray-600">Here's what's happening with your platform today.</p>
+                    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+                        <span style="padding:0.3rem 0.75rem;background:rgba(220,38,38,0.2);border:1px solid rgba(220,38,38,0.35);border-radius:100px;font-size:0.75rem;font-weight:700;color:#fca5a5;">
+                            <i class="fas fa-shield-alt"></i> ADMIN
+                        </span>
+                    </div>
+                    <h1 style="font-size:1.75rem;">Welcome, <span><?php echo htmlspecialchars($_SESSION['name']); ?></span>! 🛡️</h1>
+                    <p>Platform overview &mdash; <?php echo date('D, M j Y g:i A'); ?></p>
                 </div>
-                <div class="text-right">
-                    <p class="text-sm text-gray-500">Last login</p>
-                    <p class="text-lg font-semibold"><?php echo date('M j, Y g:i A'); ?></p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Stats Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <div class="stats-card bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-2xl shadow-lg p-6 relative overflow-hidden">
-                <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full -mt-16 -mr-16"></div>
-                <div class="relative z-10">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-blue-100 text-sm">Total Users</p>
-                            <p class="text-3xl font-bold mt-1"><?php echo $total_users; ?></p>
-                        </div>
-                        <div class="w-12 h-12 bg-blue-400 bg-opacity-30 rounded-full flex items-center justify-center">
-                            <i class="fas fa-users text-2xl"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stats-card bg-gradient-to-br from-green-500 to-green-600 text-white rounded-2xl shadow-lg p-6 relative overflow-hidden">
-                <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full -mt-16 -mr-16"></div>
-                <div class="relative z-10">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-green-100 text-sm">Questions</p>
-                            <p class="text-3xl font-bold mt-1"><?php echo $total_questions; ?></p>
-                        </div>
-                        <div class="w-12 h-12 bg-green-400 bg-opacity-30 rounded-full flex items-center justify-center">
-                            <i class="fas fa-question-circle text-2xl"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stats-card bg-gradient-to-br from-purple-500 to-purple-600 text-white rounded-2xl shadow-lg p-6 relative overflow-hidden">
-                <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full -mt-16 -mr-16"></div>
-                <div class="relative z-10">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-purple-100 text-sm">Quizzes Taken</p>
-                            <p class="text-3xl font-bold mt-1"><?php echo $total_quizzes; ?></p>
-                        </div>
-                        <div class="w-12 h-12 bg-purple-400 bg-opacity-30 rounded-full flex items-center justify-center">
-                            <i class="fas fa-clipboard-check text-2xl"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stats-card bg-gradient-to-br from-yellow-500 to-orange-500 text-white rounded-2xl shadow-lg p-6 relative overflow-hidden">
-                <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full -mt-16 -mr-16"></div>
-                <div class="relative z-10">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-yellow-100 text-sm">Discussions</p>
-                            <p class="text-3xl font-bold mt-1"><?php echo $total_discussions; ?></p>
-                        </div>
-                        <div class="w-12 h-12 bg-yellow-400 bg-opacity-30 rounded-full flex items-center justify-center">
-                            <i class="fas fa-comments text-2xl"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <!-- Admin Menu -->
-            <div class="lg:col-span-2">
-                <div class="bg-white rounded-2xl shadow-lg p-6 mb-8 animate__animated animate__fadeInLeft">
-                    <div class="flex items-center justify-between mb-6">
-                        <h3 class="text-2xl font-bold text-gray-800">Admin Management</h3>
-                    </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-users text-blue-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">User Management</h4>
-                            <p class="text-gray-600 mb-4 text-sm">Manage registered users and their permissions.</p>
-                            <a href="manage_users.php" class="inline-flex items-center text-blue-600 hover:text-blue-800 font-medium">
-                                Manage Users <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-robot text-purple-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">AI Settings</h4>
-                            <p class="text-gray-600 mb-4 text-sm">Configure AI model settings and API keys.</p>
-                            <a href="ai_settings.php" class="inline-flex items-center text-purple-600 hover:text-purple-800 font-medium">
-                                AI Settings <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-vial text-indigo-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">Test AI Connection</h4>
-                            <p class="text-gray-600 mb-4 text-sm">Test the AI connection with sample prompts.</p>
-                            <a href="test_ai.php" class="inline-flex items-center text-indigo-600 hover:text-indigo-800 font-medium">
-                                Test AI <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-pink-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-film text-pink-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">Animation Settings</h4>
-                            <p class="text-gray-600 mb-4 text-sm">Manage animation tools and templates.</p>
-                            <a href="animation_settings.php" class="inline-flex items-center text-pink-600 hover:text-pink-800 font-medium">
-                                Animation Settings <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-question-circle text-green-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">Questions</h4>
-                            <p class="text-gray-600 mb-4 text-sm">View all questions asked by users.</p>
-                            <a href="questions.php" class="inline-flex items-center text-green-600 hover:text-green-800 font-medium">
-                                View Questions <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-tags text-yellow-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">Categories</h4>
-                            <p class="text-gray-600 mb-4 text-sm">Manage exam categories and subjects.</p>
-                            <a href="categories.php" class="inline-flex items-center text-yellow-600 hover:text-yellow-800 font-medium">
-                                Manage Categories <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-bolt text-orange-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">Daily Challenges</h4>
-                            <p class="text-gray-600 mb-4 text-sm">Create and manage daily challenge questions.</p>
-                            <a href="daily_challenges.php" class="inline-flex items-center text-orange-600 hover:text-orange-800 font-medium">
-                                Manage Challenges <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-teal-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-comments text-teal-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">Discussions</h4>
-                            <p class="text-gray-600 mb-4 text-sm">Moderate forum discussions and replies.</p>
-                            <a href="discussions.php" class="inline-flex items-center text-teal-600 hover:text-teal-800 font-medium">
-                                Moderate Forum <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-chart-bar text-indigo-500 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">Analytics</h4>
-                            <p class="text-gray-600 mb-4 text-sm">View platform usage statistics and charts.</p>
-                            <a href="analytics.php" class="inline-flex items-center text-indigo-600 hover:text-indigo-800 font-medium">
-                                View Analytics <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-
-                        <div class="menu-card bg-white p-6 rounded-xl shadow-md relative group">
-                            <div class="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center mb-4">
-                                <i class="fas fa-clipboard-list text-gray-600 text-xl"></i>
-                            </div>
-                            <h4 class="text-xl font-bold text-gray-800 mb-2">System Logs</h4>
-                            <p class="text-gray-600 mb-4 text-sm">View all system events and audit trail.</p>
-                            <a href="system_logs.php" class="inline-flex items-center text-gray-600 hover:text-gray-800 font-medium">
-                                View Logs <i class="fas fa-arrow-right ml-2 text-sm"></i>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Recent Activity -->
-            <div class="animate__animated animate__fadeInRight">
-                <div class="bg-white rounded-2xl shadow-lg p-6 sticky top-6">
-                    <div class="flex items-center justify-between mb-6">
-                        <h3 class="text-2xl font-bold text-gray-800">Recent Activity</h3>
-                        <span class="text-sm text-gray-500"><?php echo count($recent_questions); ?> new</span>
-                    </div>
-
-                    <div class="space-y-4">
-                        <?php if (count($recent_questions) > 0): ?>
-                            <?php foreach ($recent_questions as $question): ?>
-                                <div class="recent-activity-item p-4 rounded-lg border border-gray-200 hover:border-blue-300">
-                                    <div class="flex items-start">
-                                        <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3 flex-shrink-0">
-                                            <i class="fas fa-question text-blue-500 text-sm"></i>
-                                        </div>
-                                        <div class="flex-1 min-w-0">
-                                            <p class="text-sm font-medium text-gray-900 truncate">
-                                                <?php echo htmlspecialchars(substr($question['question_text'], 0, 60)) . (strlen($question['question_text']) > 60 ? '...' : ''); ?>
-                                            </p>
-                                            <p class="text-xs text-gray-500 mt-1">
-                                                by <?php echo htmlspecialchars($question['user_name']); ?> &bull;
-                                                <?php echo date('M j', strtotime($question['created_at'])); ?>
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <div class="text-center py-8">
-                                <i class="fas fa-inbox text-gray-300 text-3xl mb-3"></i>
-                                <p class="text-gray-500">No recent activity</p>
-                            </div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="mt-6 pt-4 border-t border-gray-200">
-                        <a href="questions.php" class="w-full inline-flex items-center justify-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
-                            <i class="fas fa-eye mr-2"></i>View All Questions
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Quick Actions -->
-                <div class="bg-white rounded-2xl shadow-lg p-6 mt-8">
-                    <h3 class="text-xl font-bold text-gray-800 mb-4">Quick Actions</h3>
-                    <div class="space-y-3">
-                        <a href="manage_users.php" class="w-full flex items-center px-4 py-3 text-left text-gray-700 hover:bg-blue-50 rounded-lg transition duration-200">
-                            <i class="fas fa-user-plus text-blue-500 mr-3"></i>
-                            <span>Manage Users</span>
-                        </a>
-                        <a href="daily_challenges.php" class="w-full flex items-center px-4 py-3 text-left text-gray-700 hover:bg-orange-50 rounded-lg transition duration-200">
-                            <i class="fas fa-bolt text-orange-500 mr-3"></i>
-                            <span>Daily Challenges</span>
-                        </a>
-                        <a href="discussions.php" class="w-full flex items-center px-4 py-3 text-left text-gray-700 hover:bg-teal-50 rounded-lg transition duration-200">
-                            <i class="fas fa-comments text-teal-500 mr-3"></i>
-                            <span>Moderate Discussions</span>
-                        </a>
-                        <a href="ai_settings.php" class="w-full flex items-center px-4 py-3 text-left text-gray-700 hover:bg-purple-50 rounded-lg transition duration-200">
-                            <i class="fas fa-cog text-purple-500 mr-3"></i>
-                            <span>AI Settings</span>
-                        </a>
-                    </div>
+                <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                    <a href="ai_settings.php" class="btn btn-primary"><i class="fas fa-robot"></i> AI Settings</a>
+                    <a href="manage_users.php" class="btn btn-cyan"><i class="fas fa-users"></i> Manage Users</a>
                 </div>
             </div>
         </div>
     </div>
 
-    <?php include '../includes/footer.php'; ?>
+    <!-- Stats Grid -->
+    <div class="grid-4 mb-4">
+        <div class="stat-card stat-purple animate-slideUp delay-1">
+            <div class="stat-icon"><i class="fas fa-users"></i></div>
+            <div class="stat-value"><?php echo $total_users; ?></div>
+            <div class="stat-label">Students</div>
+            <div class="stat-change"><a href="manage_users.php" style="color:var(--neon-purple-lt);">Manage →</a></div>
+        </div>
+        <div class="stat-card stat-cyan animate-slideUp delay-2">
+            <div class="stat-icon"><i class="fas fa-question-circle"></i></div>
+            <div class="stat-value"><?php echo $total_questions; ?></div>
+            <div class="stat-label">Questions</div>
+            <div class="stat-change"><a href="questions.php" style="color:var(--neon-cyan-lt);">View all →</a></div>
+        </div>
+        <div class="stat-card stat-green animate-slideUp delay-3">
+            <div class="stat-icon"><i class="fas fa-clipboard-check"></i></div>
+            <div class="stat-value"><?php echo $total_quizzes; ?></div>
+            <div class="stat-label">Quizzes Taken</div>
+            <div class="stat-change"><i class="fas fa-chart-line"></i> Total</div>
+        </div>
+        <div class="stat-card stat-pink animate-slideUp delay-4">
+            <div class="stat-icon"><i class="fas fa-comments"></i></div>
+            <div class="stat-value"><?php echo $total_discussions; ?></div>
+            <div class="stat-label">Discussions</div>
+            <div class="stat-change"><a href="discussions.php" style="color:var(--neon-pink-lt);">Moderate →</a></div>
+        </div>
+    </div>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        entry.target.classList.add('animate__animated', 'animate__fadeInUp');
-                    }
-                });
-            }, { threshold: 0.1 });
+    <div style="display:grid;grid-template-columns:1fr 340px;gap:2rem;">
+        <!-- Admin Menu Grid -->
+        <div>
+            <div class="card mb-3">
+                <div class="card-header">
+                    <h3><i class="fas fa-th-large" style="color:var(--neon-purple-lt);margin-right:0.5rem;"></i>Management Menu</h3>
+                </div>
+                <div class="card-body">
+                    <?php
+                    $menuItems = [
+                        ['manage_users.php','fas fa-users','User Management','Manage registered students, block/unblock accounts','var(--grad-purple)','rgba(124,58,237,0.15)'],
+                        ['ai_settings.php','fas fa-robot','AI Settings','Configure API keys and model selection','var(--grad-cyan)','rgba(6,182,212,0.15)'],
+                        ['questions.php','fas fa-question-circle','Questions','Browse all student questions','var(--grad-green)','rgba(16,185,129,0.15)'],
+                        ['categories.php','fas fa-tags','Categories','Manage exam categories and subjects','var(--grad-yellow)','rgba(245,158,11,0.15)'],
+                        ['daily_challenges.php','fas fa-bolt','Daily Challenges','Create and manage daily questions','var(--grad-orange)','rgba(249,115,22,0.15)'],
+                        ['discussions.php','fas fa-comments','Forum Moderation','Review and moderate student discussions','var(--grad-pink)','rgba(236,72,153,0.15)'],
+                        ['analytics.php','fas fa-chart-bar','Analytics','Platform usage charts and insights','var(--grad-purple)','rgba(124,58,237,0.15)'],
+                        ['test_ai.php','fas fa-vial','Test AI','Test AI connection with sample prompts','var(--grad-cyan)','rgba(6,182,212,0.15)'],
+                        ['animation_settings.php','fas fa-film','Animation','Manage animation settings','var(--grad-pink)','rgba(236,72,153,0.15)'],
+                        ['system_logs.php','fas fa-clipboard-list','System Logs','View audit trail and events','var(--grad-green)','rgba(16,185,129,0.15)'],
+                    ];
+                    ?>
+                    <div class="grid-auto" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));">
+                        <?php foreach ($menuItems as $i => $m): ?>
+                        <a href="<?php echo $m[0]; ?>" class="category-card animate-slideUp" style="--cat-grad:<?php echo $m[4]; ?>;animation-delay:<?php echo $i*0.04; ?>s;">
+                            <div class="cat-icon" style="background:<?php echo $m[5]; ?>;border-color:<?php echo str_replace('0.15','0.3',$m[5]); ?>;">
+                                <i class="<?php echo $m[1]; ?>" style="background:<?php echo $m[4]; ?>;-webkit-background-clip:text;-webkit-text-fill-color:transparent;"></i>
+                            </div>
+                            <h3 style="font-size:0.9375rem;"><?php echo $m[2]; ?></h3>
+                            <p style="font-size:0.8rem;"><?php echo $m[3]; ?></p>
+                        </a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-            document.querySelectorAll('.menu-card, .stats-card').forEach(card => {
-                observer.observe(card);
-            });
-        });
-    </script>
+        <!-- Right: Activity -->
+        <div>
+            <!-- Recent Questions -->
+            <div class="card mb-3 animate-slideIn">
+                <div class="card-header">
+                    <h3><i class="fas fa-clock" style="color:var(--neon-purple-lt);margin-right:0.5rem;"></i>Recent Questions</h3>
+                    <span class="badge badge-purple"><?php echo count($recent_questions); ?></span>
+                </div>
+                <div style="max-height:380px;overflow-y:auto;">
+                    <?php foreach ($recent_questions as $q): ?>
+                    <div class="list-item">
+                        <div class="list-item-icon" style="background:rgba(124,58,237,0.15);color:var(--neon-purple-lt);font-size:0.875rem;">
+                            <i class="fas fa-question"></i>
+                        </div>
+                        <div class="list-item-body">
+                            <div class="list-item-title truncate"><?php echo htmlspecialchars(substr($q['question_text'],0,50)); ?>...</div>
+                            <div class="list-item-sub">by <?php echo htmlspecialchars($q['user_name']); ?> &bull; <?php echo date('M j', strtotime($q['created_at'])); ?></div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                    <?php if (empty($recent_questions)): ?>
+                    <div class="empty-state"><i class="fas fa-inbox"></i><p>No questions yet</p></div>
+                    <?php endif; ?>
+                </div>
+                <div class="card-footer"><a href="questions.php" class="btn btn-outline btn-sm btn-full"><i class="fas fa-eye"></i> View All</a></div>
+            </div>
+
+            <!-- New Users -->
+            <?php if (!empty($recent_users)): ?>
+            <div class="card animate-slideIn delay-1">
+                <div class="card-header">
+                    <h3><i class="fas fa-user-plus" style="color:var(--neon-green);margin-right:0.5rem;"></i>New Students</h3>
+                </div>
+                <?php foreach ($recent_users as $u): ?>
+                <div class="list-item">
+                    <div style="width:36px;height:36px;border-radius:50%;background:var(--grad-purple);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;">
+                        <?php echo strtoupper(substr($u['name'],0,1)); ?>
+                    </div>
+                    <div class="list-item-body">
+                        <div class="list-item-title"><?php echo htmlspecialchars($u['name']); ?></div>
+                        <div class="list-item-sub"><?php echo date('M j', strtotime($u['created_at'])); ?></div>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+                <div class="card-footer"><a href="manage_users.php" class="btn btn-outline btn-sm btn-full"><i class="fas fa-users"></i> Manage All</a></div>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+
+<?php include '../includes/footer.php'; ?>
+
+<script>
+document.querySelectorAll('.stat-value').forEach(function(el) {
+    const t = parseInt(el.textContent) || 0;
+    if (!t) return;
+    let s = 0; const dur = 1000;
+    const step = ts => {
+        if (!step.t) step.t = ts;
+        const p = Math.min((ts - step.t) / dur, 1);
+        el.textContent = Math.floor(p * t);
+        if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+});
+</script>
 </body>
 </html>

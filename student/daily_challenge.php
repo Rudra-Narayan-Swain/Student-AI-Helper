@@ -3,109 +3,137 @@ require_once '../includes/auth.php';
 require_once '../includes/functions.php';
 require_once '../includes/db.php';
 requireLogin();
-if (isAdmin()) { header("Location: ../admin/dashboard.php"); exit(); }
-
-$userId = $_SESSION['user_id'];
+$user_id   = $_SESSION['user_id'];
 $challenge = getTodayChallenge();
-$attempted = false;
-$attempt = null;
-
-if ($challenge) {
-    $attempted = hasAttemptedChallenge($userId, $challenge['id']);
-    if ($attempted) {
-        $attempt = getChallengeAttempt($userId, $challenge['id']);
-    }
-}
+$attempted = $challenge ? hasAttemptedChallenge($user_id, $challenge['id']) : false;
+$result    = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $challenge && !$attempted) {
-    $answer = $_POST['answer'] ?? '';
-    if (in_array($answer, ['a','b','c','d'])) {
-        $result = submitChallengeAttempt($userId, $challenge['id'], $answer);
-        header("Location: daily_challenge.php");
-        exit();
+    $userAnswer = $_POST['answer'] ?? '';
+    if (in_array($userAnswer, ['a','b','c','d'])) {
+        submitDailyChallenge($user_id, $challenge['id'], $userAnswer);
+        $result = ($userAnswer === $challenge['correct_option']);
+        $attempted = true;
+        awardPoints($user_id, $result ? POINTS_DAILY_CHALLENGE_CORRECT : POINTS_DAILY_CHALLENGE, 'daily_challenge');
     }
 }
 
-$pageTitle = 'Daily Challenge - AI Learning Platform';
+$pageTitle = 'Daily Challenge — AI Learning Platform';
 ?>
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <?php include '../includes/head.php'; ?>
-</head>
-<body class="bg-gray-50">
-    <?php include '../includes/student_nav.php'; ?>
+<head><?php include '../includes/head.php'; ?></head>
+<body>
+<?php include '../includes/student_nav.php'; ?>
 
-    <div class="container mx-auto px-4 py-8 max-w-2xl">
-        <h2 class="text-3xl font-bold text-gray-800 mb-2"><i class="fas fa-bolt text-yellow-500 mr-2"></i>Daily Challenge</h2>
-        <p class="text-gray-600 mb-8"><?php echo date('l, F j, Y'); ?></p>
-
-        <?php if ($challenge): ?>
-        <div class="bg-white rounded-2xl shadow-lg p-8">
-            <div class="flex gap-2 mb-4">
-                <span class="px-3 py-1 bg-blue-100 text-blue-700 text-sm rounded-full"><?php echo htmlspecialchars($challenge['category_name']); ?></span>
-                <span class="px-3 py-1 bg-purple-100 text-purple-700 text-sm rounded-full"><?php echo htmlspecialchars($challenge['subject_name']); ?></span>
-            </div>
-
-            <h3 class="text-xl font-bold text-gray-800 mb-6"><?php echo htmlspecialchars($challenge['question_text']); ?></h3>
-
-            <?php if (!$attempted): ?>
-            <form method="POST">
-                <div class="space-y-3 mb-6">
-                    <?php foreach (['a','b','c','d'] as $opt): ?>
-                    <label class="block p-4 border-2 border-gray-200 rounded-xl cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition">
-                        <input type="radio" name="answer" value="<?php echo $opt; ?>" class="mr-3" required>
-                        <span class="font-medium"><?php echo strtoupper($opt); ?>.</span>
-                        <?php echo htmlspecialchars($challenge['option_' . $opt]); ?>
-                    </label>
-                    <?php endforeach; ?>
-                </div>
-                <button type="submit" class="w-full bg-green-500 hover:bg-green-600 text-white py-3 rounded-xl font-bold text-lg transition">
-                    <i class="fas fa-check mr-1"></i>Submit Answer
-                </button>
-            </form>
-            <?php else: ?>
-            <!-- Result -->
-            <div class="mb-6">
-                <?php foreach (['a','b','c','d'] as $opt):
-                    $isCorrect = ($challenge['correct_option'] === $opt);
-                    $isUserAnswer = ($attempt['user_answer'] === $opt);
-                    $cls = 'border-gray-200 text-gray-600';
-                    if ($isCorrect) $cls = 'bg-green-50 border-green-400 text-green-800';
-                    elseif ($isUserAnswer && !$attempt['is_correct']) $cls = 'bg-red-50 border-red-400 text-red-800';
-                ?>
-                <div class="p-4 mb-2 border-2 rounded-xl <?php echo $cls; ?>">
-                    <span class="font-medium"><?php echo strtoupper($opt); ?>.</span>
-                    <?php echo htmlspecialchars($challenge['option_' . $opt]); ?>
-                    <?php if ($isCorrect): ?><i class="fas fa-check-circle ml-2 text-green-500"></i><?php endif; ?>
-                    <?php if ($isUserAnswer && !$attempt['is_correct']): ?><span class="text-sm ml-2">(Your answer)</span><?php endif; ?>
-                </div>
-                <?php endforeach; ?>
-            </div>
-
-            <div class="p-4 rounded-xl <?php echo $attempt['is_correct'] ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'; ?> mb-4">
-                <p class="font-bold text-lg <?php echo $attempt['is_correct'] ? 'text-green-700' : 'text-red-700'; ?>">
-                    <i class="fas <?php echo $attempt['is_correct'] ? 'fa-trophy' : 'fa-times-circle'; ?> mr-1"></i>
-                    <?php echo $attempt['is_correct'] ? 'Correct! +25 points' : 'Incorrect. +15 points for trying'; ?>
-                </p>
-            </div>
-
-            <?php if ($challenge['explanation']): ?>
-            <div class="p-4 bg-blue-50 rounded-xl border border-blue-200">
-                <p class="font-bold text-blue-800 mb-1"><i class="fas fa-lightbulb mr-1"></i>Explanation</p>
-                <p class="text-blue-700"><?php echo htmlspecialchars($challenge['explanation']); ?></p>
-            </div>
-            <?php endif; ?>
-            <?php endif; ?>
+<div class="container main-content" style="max-width:760px;margin:0 auto;">
+    <div class="page-header">
+        <div>
+            <div class="breadcrumb"><a href="dashboard.php">Home</a><i class="fas fa-chevron-right"></i> Daily Challenge</div>
+            <h1>⚡ Daily <span>Challenge</span></h1>
         </div>
-        <?php else: ?>
-        <div class="text-center py-16 bg-white rounded-2xl shadow-lg">
-            <i class="fas fa-calendar-day text-gray-300 text-5xl mb-4"></i>
-            <h3 class="text-xl font-bold text-gray-700 mb-2">No challenge today</h3>
-            <p class="text-gray-500">Check back tomorrow for a new challenge!</p>
+        <div class="badge badge-yellow" style="font-size:0.875rem;padding:0.5rem 1rem;">
+            <i class="fas fa-calendar"></i> <?php echo date('D, M j'); ?>
         </div>
-        <?php endif; ?>
     </div>
-    <?php include '../includes/footer.php'; ?>
+
+    <?php if (!$challenge): ?>
+    <div class="card">
+        <div class="empty-state" style="padding:4rem 2rem;">
+            <i class="fas fa-bolt" style="color:var(--neon-yellow);opacity:0.4;"></i>
+            <p style="font-size:1rem;">No challenge available today. Check back tomorrow!</p>
+        </div>
+    </div>
+    <?php else: ?>
+
+    <?php if ($result !== null): ?>
+    <div class="card mb-3" style="background:<?php echo $result ? 'rgba(16,185,129,0.12)' : 'rgba(236,72,153,0.12)'; ?>;border-color:<?php echo $result ? 'rgba(16,185,129,0.4)' : 'rgba(236,72,153,0.4)'; ?>;">
+        <div class="card-body text-center" style="padding:2rem;">
+            <div style="font-size:4rem;margin-bottom:0.75rem;"><?php echo $result ? '🎉' : '😔'; ?></div>
+            <h2 style="color:<?php echo $result ? '#6ee7b7' : 'var(--neon-pink-lt)'; ?>;"><?php echo $result ? 'Correct! Well done!' : 'Not quite right'; ?></h2>
+            <p style="color:var(--text-muted);margin-top:0.5rem;"><?php echo $result ? '+'.POINTS_DAILY_CHALLENGE_CORRECT.' XP earned!' : 'Better luck tomorrow. You still earned +'.POINTS_DAILY_CHALLENGE.' XP for trying!'; ?></p>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($attempted && !isset($result)): ?>
+    <div class="alert-info mb-3"><i class="fas fa-info-circle"></i> You already completed today's challenge! Come back tomorrow for a new one.</div>
+    <?php endif; ?>
+
+    <!-- Challenge Card -->
+    <div class="card mb-3 card-glow animate-slideUp" style="background:linear-gradient(135deg,rgba(245,158,11,0.08),rgba(249,115,22,0.08));border-color:rgba(245,158,11,0.3);">
+        <div class="card-header" style="border-color:rgba(245,158,11,0.2);">
+            <div style="display:flex;align-items:center;gap:0.75rem;">
+                <div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#f59e0b,#f97316);display:flex;align-items:center;justify-content:center;font-size:1.25rem;">⚡</div>
+                <div>
+                    <div style="font-weight:700;color:#fcd34d;">Today's Question</div>
+                    <div style="font-size:0.8rem;color:var(--text-muted);"><?php echo htmlspecialchars($challenge['category_name'] ?? ''); ?> &bull; <?php echo htmlspecialchars($challenge['subject_name'] ?? ''); ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="card-body">
+            <p style="font-size:1rem;font-weight:600;color:var(--text-primary);line-height:1.55;margin-bottom:1.5rem;"><?php echo htmlspecialchars($challenge['question_text']); ?></p>
+
+            <form method="POST" id="challengeForm">
+                <?php
+                $opts = ['a'=>$challenge['option_a'],'b'=>$challenge['option_b'],'c'=>$challenge['option_c'],'d'=>$challenge['option_d']];
+                $letters = ['a'=>'A','b'=>'B','c'=>'C','d'=>'D'];
+                foreach ($opts as $key => $val):
+                    $isCorrect = ($key === $challenge['correct_option']);
+                    $style = '';
+                    if ($attempted) {
+                        if ($isCorrect) $style = 'border-color:var(--neon-green);background:rgba(16,185,129,0.12);';
+                    }
+                ?>
+                <label class="quiz-option" style="<?php echo $style; ?><?php echo ($attempted ? 'cursor:default;' : ''); ?>" onclick="<?php echo $attempted ? 'return false;' : ''; ?>">
+                    <div class="option-letter" style="<?php echo ($attempted && $isCorrect) ? 'background:var(--neon-green);color:#fff;border-color:var(--neon-green);' : ''; ?>">
+                        <?php echo $letters[$key]; ?>
+                    </div>
+                    <span style="font-size:0.9rem;"><?php echo htmlspecialchars($val); ?></span>
+                    <?php if ($attempted && $isCorrect): ?><i class="fas fa-check" style="margin-left:auto;color:var(--neon-green);"></i><?php endif; ?>
+                    <?php if (!$attempted): ?><input type="radio" name="answer" value="<?php echo $key; ?>" required style="display:none;" onchange="document.getElementById('submitBtn').disabled=false;"><?php endif; ?>
+                </label>
+                <?php endforeach; ?>
+
+                <?php if (!$attempted): ?>
+                <button type="submit" id="submitBtn" class="btn btn-orange btn-full btn-lg" style="margin-top:1rem;" disabled>
+                    <i class="fas fa-bolt"></i> Submit Answer
+                </button>
+                <?php endif; ?>
+            </form>
+
+            <?php if ($attempted && !empty($challenge['explanation'])): ?>
+            <div class="alert-info" style="margin-top:1rem;">
+                <strong><i class="fas fa-lightbulb"></i> Explanation:</strong><br>
+                <?php echo htmlspecialchars($challenge['explanation']); ?>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <div style="text-align:center;margin-top:1.5rem;">
+        <a href="dashboard.php" class="btn btn-ghost"><i class="fas fa-home"></i> Back to Dashboard</a>
+        <a href="leaderboard.php" class="btn btn-outline" style="margin-left:0.5rem;"><i class="fas fa-trophy"></i> View Rankings</a>
+    </div>
+</div>
+
+<?php include '../includes/footer.php'; ?>
+
+<script>
+// Allow clicking on option card to auto-select radio
+document.querySelectorAll('.quiz-option').forEach(function(opt) {
+    opt.addEventListener('click', function() {
+        const radio = this.querySelector('input[type="radio"]');
+        if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
+        document.querySelectorAll('.quiz-option').forEach(o => o.classList.remove('selected'));
+        this.classList.add('selected');
+    });
+});
+document.getElementById('challengeForm')?.addEventListener('submit', function() {
+    const btn = document.getElementById('submitBtn');
+    if (btn) { btn.innerHTML = '<i class="fas fa-circle-notch animate-spin"></i> Submitting...'; btn.disabled = true; }
+});
+</script>
 </body>
 </html>

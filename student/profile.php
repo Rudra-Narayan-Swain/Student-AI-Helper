@@ -4,285 +4,260 @@ require_once '../includes/functions.php';
 require_once '../includes/db.php';
 requireLogin();
 
-if (isAdmin()) {
-    header("Location: ../admin/dashboard.php");
-    exit();
-}
-
 $user_id = $_SESSION['user_id'];
-$message = '';
-$messageType = '';
 
-// Fetch full user data
-$stmt = $conn->prepare("SELECT * FROM users WHERE id = ?");
+// Get user profile
+$stmt = $conn->prepare("SELECT u.*, up.points, up.level, up.streak_days, up.badges FROM users u LEFT JOIN user_points up ON u.id = up.user_id WHERE u.id = ?");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
-$user = $stmt->get_result()->fetch_assoc();
+$profile = $stmt->get_result()->fetch_assoc();
 
-// Handle profile update
+$total_q_stmt = $conn->prepare("SELECT COUNT(*) as c FROM questions WHERE user_id = ?");
+$total_q_stmt->bind_param("i", $user_id);
+$total_q_stmt->execute();
+$total_q = $total_q_stmt->get_result()->fetch_assoc()['c'];
+
+$bookmark_count = getBookmarkCount($user_id);
+
+$success = $error = '';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
-
     if ($action === 'update_profile') {
-        $name  = sanitizeInput($_POST['name'] ?? '');
-        $phone = sanitizeInput($_POST['phone'] ?? '');
-
+        $name  = sanitizeInput($_POST['name']);
+        $phone = sanitizeInput($_POST['phone']);
         if (empty($name)) {
-            $message = 'Name cannot be empty.';
-            $messageType = 'error';
+            $error = 'Name cannot be empty';
         } else {
-            $upd = $conn->prepare("UPDATE users SET name = ?, phone = ? WHERE id = ?");
-            $upd->bind_param("ssi", $name, $phone, $user_id);
-            $upd->execute();
-            $_SESSION['name'] = $name;
-            $user['name']  = $name;
-            $user['phone'] = $phone;
-            $message = 'Profile updated successfully!';
-            $messageType = 'success';
+            $upStmt = $conn->prepare("UPDATE users SET name = ?, phone = ? WHERE id = ?");
+            $upStmt->bind_param("ssi", $name, $phone, $user_id);
+            if ($upStmt->execute()) {
+                $_SESSION['name'] = $name;
+                $success = 'Profile updated successfully!';
+                $profile['name'] = $name;
+                $profile['phone'] = $phone;
+            } else {
+                $error = 'Failed to update profile.';
+            }
         }
     } elseif ($action === 'change_password') {
-        $current  = $_POST['current_password'] ?? '';
-        $newPass  = $_POST['new_password'] ?? '';
-        $confirm  = $_POST['confirm_password'] ?? '';
-
-        if (!verifyPassword($current, $user['password'])) {
-            $message = 'Current password is incorrect.';
-            $messageType = 'error';
-        } elseif (strlen($newPass) < 6) {
-            $message = 'New password must be at least 6 characters.';
-            $messageType = 'error';
-        } elseif ($newPass !== $confirm) {
-            $message = 'New passwords do not match.';
-            $messageType = 'error';
+        $current = $_POST['current_password'];
+        $new     = $_POST['new_password'];
+        $confirm = $_POST['confirm_password'];
+        $pwStmt  = $conn->prepare("SELECT password FROM users WHERE id = ?");
+        $pwStmt->bind_param("i", $user_id);
+        $pwStmt->execute();
+        $pwHash = $pwStmt->get_result()->fetch_assoc()['password'];
+        if (!verifyPassword($current, $pwHash)) {
+            $error = 'Current password is incorrect';
+        } elseif (strlen($new) < 6) {
+            $error = 'New password must be at least 6 characters';
+        } elseif ($new !== $confirm) {
+            $error = 'Passwords do not match';
         } else {
-            $hash = hashPassword($newPass);
-            $upd  = $conn->prepare("UPDATE users SET password = ? WHERE id = ?");
-            $upd->bind_param("si", $hash, $user_id);
-            $upd->execute();
-            $message = 'Password changed successfully!';
-            $messageType = 'success';
+            $newHash = hashPassword($new);
+            $updPw = $conn->prepare("UPDATE users SET password = ? WHERE id = ?");
+            $updPw->bind_param("si", $newHash, $user_id);
+            if ($updPw->execute()) {
+                $success = 'Password changed successfully!';
+            } else {
+                $error = 'Failed to change password.';
+            }
         }
     }
 }
 
-// Stats
-$totalQ = $conn->prepare("SELECT COUNT(*) as c FROM questions WHERE user_id = ?");
-$totalQ->bind_param("i", $user_id);
-$totalQ->execute();
-$totalQuestions = $totalQ->get_result()->fetch_assoc()['c'];
-
-$catQ = $conn->prepare("SELECT COUNT(DISTINCT category_id) as c FROM questions WHERE user_id = ?");
-$catQ->bind_param("i", $user_id);
-$catQ->execute();
-$categoriesUsed = $catQ->get_result()->fetch_assoc()['c'];
-
-// Gamification data
-$userPoints = getUserPoints($user_id);
-$points = $userPoints['points'] ?? 0;
-$level = $userPoints['level'] ?? 1;
-$streak = $userPoints['streak_days'] ?? 0;
-$badges = !empty($userPoints['badges']) ? json_decode($userPoints['badges'], true) : [];
-
-$pageTitle = 'My Profile - AI Learning Platform';
+$pageTitle = 'Profile — AI Learning Platform';
 ?>
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <?php include '../includes/head.php'; ?>
-    <style>
-        .tab-btn { transition: all 0.3s ease; border-bottom: 3px solid transparent; }
-        .tab-btn.active { border-bottom-color: #667eea; color: #667eea; font-weight: 700; }
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
-        .input-field { border: 2px solid #e2e8f0; transition: border-color 0.3s; }
-        .input-field:focus { border-color: #667eea; outline: none; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
-        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); transition: all 0.3s; }
-        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102,126,234,0.4); }
-        .avatar-ring { background: linear-gradient(135deg, #667eea, #764ba2); padding: 3px; border-radius: 50%; }
-        .badge-item { transition: all 0.3s; }
-        .badge-item:hover { transform: scale(1.1); }
-    </style>
-</head>
-<body class="bg-gray-50">
-    <?php include '../includes/student_nav.php'; ?>
+<head><?php include '../includes/head.php'; ?></head>
+<body>
+<?php include '../includes/student_nav.php'; ?>
 
-    <div class="container mx-auto px-4 py-8">
-        <!-- Profile Header -->
-        <div class="bg-white rounded-2xl shadow-lg p-8 mb-8 animate__animated animate__fadeInDown">
-            <div class="flex flex-col md:flex-row items-center gap-6">
-                <div class="avatar-ring">
-                    <div class="w-24 h-24 bg-gradient-to-br from-blue-400 to-purple-600 rounded-full flex items-center justify-center">
-                        <span class="text-white text-4xl font-bold"><?php echo strtoupper(substr($user['name'], 0, 1)); ?></span>
-                    </div>
-                </div>
-                <div class="text-center md:text-left flex-1">
-                    <h2 class="text-3xl font-bold text-gray-800"><?php echo htmlspecialchars($user['name']); ?></h2>
-                    <p class="text-gray-500 mt-1"><i class="fas fa-envelope mr-2"></i><?php echo htmlspecialchars($user['email']); ?></p>
-                    <p class="text-gray-500 mt-1"><i class="fas fa-calendar mr-2"></i>Member since <?php echo date('F Y', strtotime($user['created_at'])); ?></p>
-                </div>
-                <!-- Stats -->
-                <div class="flex gap-6">
-                    <div class="text-center">
-                        <div class="text-3xl font-bold text-blue-600"><?php echo $totalQuestions; ?></div>
-                        <div class="text-sm text-gray-500">Questions</div>
-                    </div>
-                    <div class="text-center">
-                        <div class="text-3xl font-bold text-purple-600"><?php echo $categoriesUsed; ?></div>
-                        <div class="text-sm text-gray-500">Categories</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Gamification Card -->
-        <div class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-2xl shadow-lg p-6 mb-8 text-white animate__animated animate__fadeInUp">
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-                <div>
-                    <div class="text-3xl font-bold"><?php echo $points; ?></div>
-                    <div class="text-indigo-100 text-sm"><i class="fas fa-star mr-1"></i>Points</div>
-                </div>
-                <div>
-                    <div class="text-3xl font-bold"><?php echo $level; ?></div>
-                    <div class="text-indigo-100 text-sm"><i class="fas fa-trophy mr-1"></i>Level</div>
-                </div>
-                <div>
-                    <div class="text-3xl font-bold"><?php echo $streak; ?></div>
-                    <div class="text-indigo-100 text-sm"><i class="fas fa-fire mr-1"></i>Day Streak</div>
-                </div>
-                <div>
-                    <div class="text-3xl font-bold"><?php echo is_array($badges) ? count($badges) : 0; ?></div>
-                    <div class="text-indigo-100 text-sm"><i class="fas fa-medal mr-1"></i>Badges</div>
-                </div>
-            </div>
-            <?php if (!empty($badges) && is_array($badges)): ?>
-            <div class="mt-4 pt-4 border-t border-white border-opacity-20">
-                <p class="text-sm text-indigo-100 mb-2">Your Badges:</p>
-                <div class="flex flex-wrap gap-2">
-                    <?php
-                    $badgeIcons = [
-                        'first_question' => ['icon' => 'fa-question-circle', 'label' => 'First Question'],
-                        'quiz_master' => ['icon' => 'fa-clipboard-check', 'label' => 'Quiz Master'],
-                        'streak_7' => ['icon' => 'fa-fire', 'label' => '7 Day Streak'],
-                        'streak_30' => ['icon' => 'fa-fire-alt', 'label' => '30 Day Streak'],
-                        'note_taker' => ['icon' => 'fa-sticky-note', 'label' => 'Note Taker'],
-                        'helper' => ['icon' => 'fa-hands-helping', 'label' => 'Community Helper'],
-                        'level_5' => ['icon' => 'fa-crown', 'label' => 'Level 5'],
-                        'level_10' => ['icon' => 'fa-gem', 'label' => 'Level 10'],
-                    ];
-                    foreach ($badges as $badge):
-                        $info = $badgeIcons[$badge] ?? ['icon' => 'fa-medal', 'label' => ucfirst(str_replace('_', ' ', $badge))];
-                    ?>
-                    <span class="badge-item inline-flex items-center px-3 py-1 bg-white bg-opacity-20 rounded-full text-sm">
-                        <i class="fas <?php echo $info['icon']; ?> mr-1"></i><?php echo $info['label']; ?>
-                    </span>
-                    <?php endforeach; ?>
-                </div>
-            </div>
-            <?php endif; ?>
-        </div>
-
-        <?php if ($message): ?>
-            <div class="mb-6 p-4 rounded-xl <?php echo $messageType === 'success' ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-800'; ?> animate__animated animate__fadeIn">
-                <i class="fas <?php echo $messageType === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'; ?> mr-2"></i>
-                <?php echo htmlspecialchars($message); ?>
-            </div>
-        <?php endif; ?>
-
-        <!-- Tabs -->
-        <div class="bg-white rounded-2xl shadow-lg overflow-hidden animate__animated animate__fadeInUp">
-            <div class="flex border-b border-gray-200">
-                <button class="tab-btn active px-6 py-4 text-gray-600 hover:text-purple-600" onclick="showTab('profile')">
-                    <i class="fas fa-user mr-2"></i>Edit Profile
-                </button>
-                <button class="tab-btn px-6 py-4 text-gray-600 hover:text-purple-600" onclick="showTab('password')">
-                    <i class="fas fa-lock mr-2"></i>Change Password
-                </button>
-            </div>
-
-            <!-- Edit Profile Tab -->
-            <div id="tab-profile" class="tab-content active p-8">
-                <h3 class="text-xl font-bold text-gray-800 mb-6">Personal Information</h3>
-                <form method="POST" action="">
-                    <input type="hidden" name="action" value="update_profile">
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">Full Name *</label>
-                            <input type="text" name="name" required
-                                   class="input-field w-full px-4 py-3 rounded-xl text-gray-700"
-                                   value="<?php echo htmlspecialchars($user['name']); ?>">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">Email Address</label>
-                            <input type="email" class="w-full px-4 py-3 rounded-xl text-gray-400 bg-gray-50 border-2 border-gray-200 cursor-not-allowed"
-                                   value="<?php echo htmlspecialchars($user['email']); ?>" disabled>
-                            <p class="text-xs text-gray-400 mt-1">Email cannot be changed</p>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">Phone Number</label>
-                            <input type="tel" name="phone"
-                                   class="input-field w-full px-4 py-3 rounded-xl text-gray-700"
-                                   placeholder="Enter phone number"
-                                   value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">Account Status</label>
-                            <div class="px-4 py-3 rounded-xl bg-green-50 border-2 border-green-200 text-green-700 font-medium">
-                                <i class="fas fa-check-circle mr-2"></i>Active
-                            </div>
-                        </div>
-                    </div>
-                    <div class="mt-6">
-                        <button type="submit" class="btn-primary text-white font-bold py-3 px-8 rounded-xl">
-                            <i class="fas fa-save mr-2"></i>Save Changes
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Change Password Tab -->
-            <div id="tab-password" class="tab-content p-8">
-                <h3 class="text-xl font-bold text-gray-800 mb-6">Change Password</h3>
-                <form method="POST" action="" class="max-w-md">
-                    <input type="hidden" name="action" value="change_password">
-                    <div class="space-y-5">
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">Current Password</label>
-                            <input type="password" name="current_password" required
-                                   class="input-field w-full px-4 py-3 rounded-xl text-gray-700"
-                                   placeholder="Enter current password">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">New Password</label>
-                            <input type="password" name="new_password" required minlength="6"
-                                   class="input-field w-full px-4 py-3 rounded-xl text-gray-700"
-                                   placeholder="Minimum 6 characters">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">Confirm New Password</label>
-                            <input type="password" name="confirm_password" required
-                                   class="input-field w-full px-4 py-3 rounded-xl text-gray-700"
-                                   placeholder="Repeat new password">
-                        </div>
-                    </div>
-                    <div class="mt-6">
-                        <button type="submit" class="btn-primary text-white font-bold py-3 px-8 rounded-xl">
-                            <i class="fas fa-key mr-2"></i>Update Password
-                        </button>
-                    </div>
-                </form>
-            </div>
+<div class="container main-content">
+    <div class="page-header">
+        <div>
+            <div class="breadcrumb"><a href="dashboard.php">Home</a><i class="fas fa-chevron-right"></i> Profile</div>
+            <h1>My <span>Profile</span></h1>
         </div>
     </div>
 
-    <?php include '../includes/footer.php'; ?>
+    <?php if ($success): ?><div class="alert-success"><i class="fas fa-check-circle"></i> <?php echo $success; ?></div><?php endif; ?>
+    <?php if ($error): ?><div class="alert-error"><i class="fas fa-exclamation-circle"></i> <?php echo $error; ?></div><?php endif; ?>
 
-    <script>
-        function showTab(name) {
-            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-            document.getElementById('tab-' + name).classList.add('active');
-            event.currentTarget.classList.add('active');
-        }
-    </script>
+    <div style="display:grid;grid-template-columns:300px 1fr;gap:2rem;">
+        <!-- Left: Stats Card -->
+        <div>
+            <div class="card text-center mb-3 animate-slideUp">
+                <div class="card-body">
+                    <!-- Avatar -->
+                    <div style="width:80px;height:80px;border-radius:50%;background:var(--grad-purple);display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;margin:0 auto 1rem;box-shadow:0 0 30px rgba(124,58,237,0.5);border:3px solid rgba(124,58,237,0.4);">
+                        <?php echo strtoupper(substr($profile['name'],0,1)); ?>
+                    </div>
+                    <h2 style="font-size:1.25rem;margin-bottom:0.25rem;"><?php echo htmlspecialchars($profile['name']); ?></h2>
+                    <p style="color:var(--text-muted);font-size:0.875rem;"><?php echo htmlspecialchars($profile['email']); ?></p>
+                    <div style="margin:1rem 0;"><span class="badge badge-purple">Student</span></div>
+                    <div class="separator"></div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+                        <div style="background:rgba(124,58,237,0.1);border-radius:var(--radius-md);padding:0.75rem;">
+                            <div style="font-size:1.25rem;font-weight:800;color:var(--neon-purple-lt);"><?php echo number_format($profile['points'] ?? 0); ?></div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">Points</div>
+                        </div>
+                        <div style="background:rgba(6,182,212,0.1);border-radius:var(--radius-md);padding:0.75rem;">
+                            <div style="font-size:1.25rem;font-weight:800;color:var(--neon-cyan-lt);"><?php echo $profile['level'] ?? 1; ?></div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">Level</div>
+                        </div>
+                        <div style="background:rgba(249,115,22,0.1);border-radius:var(--radius-md);padding:0.75rem;">
+                            <div style="font-size:1.25rem;font-weight:800;color:var(--neon-orange);"><?php echo $profile['streak_days'] ?? 0; ?></div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">Streak</div>
+                        </div>
+                        <div style="background:rgba(16,185,129,0.1);border-radius:var(--radius-md);padding:0.75rem;">
+                            <div style="font-size:1.25rem;font-weight:800;color:#6ee7b7;"><?php echo $total_q; ?></div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">Questions</div>
+                        </div>
+                    </div>
+                    <div class="separator"></div>
+                    <div style="text-align:left;font-size:0.8125rem;color:var(--text-muted);">
+                        <div style="margin-bottom:0.4rem;"><i class="fas fa-phone" style="width:16px;color:var(--neon-purple-lt);"></i> <?php echo $profile['phone'] ?: 'Not set'; ?></div>
+                        <div><i class="fas fa-calendar" style="width:16px;color:var(--neon-purple-lt);"></i> Joined <?php echo date('M Y', strtotime($profile['created_at'])); ?></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bookmarks Card -->
+            <div class="card animate-slideUp delay-1">
+                <div class="card-body text-center">
+                    <i class="fas fa-bookmark" style="font-size:2rem;color:var(--neon-pink-lt);margin-bottom:0.5rem;"></i>
+                    <div style="font-size:1.5rem;font-weight:800;color:var(--neon-pink-lt);"><?php echo $bookmark_count; ?></div>
+                    <div style="font-size:0.875rem;color:var(--text-muted);margin-bottom:0.75rem;">Saved Questions</div>
+                    <a href="bookmarks.php" class="btn btn-pink btn-sm btn-full"><i class="fas fa-eye"></i> View Bookmarks</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Forms -->
+        <div>
+            <!-- Tabs -->
+            <div class="tabs mb-3">
+                <button class="tab active" onclick="switchTab('profile',this)"><i class="fas fa-user"></i> Edit Profile</button>
+                <button class="tab" onclick="switchTab('password',this)"><i class="fas fa-lock"></i> Change Password</button>
+                <button class="tab" onclick="switchTab('stats',this)"><i class="fas fa-chart-bar"></i> Activity</button>
+            </div>
+
+            <!-- Profile Tab -->
+            <div id="tab-profile" class="tab-content active">
+                <div class="card animate-slideUp">
+                    <div class="card-header"><h3><i class="fas fa-edit" style="color:var(--neon-purple-lt);margin-right:0.5rem;"></i>Edit Profile</h3></div>
+                    <div class="card-body">
+                        <form method="POST">
+                            <input type="hidden" name="action" value="update_profile">
+                            <div class="grid-2">
+                                <div class="form-group">
+                                    <label class="form-label"><i class="fas fa-user"></i>Full Name</label>
+                                    <div class="form-control-icon">
+                                        <i class="fas fa-user form-icon"></i>
+                                        <input type="text" name="name" class="form-control" value="<?php echo htmlspecialchars($profile['name']); ?>" required>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label"><i class="fas fa-envelope"></i>Email</label>
+                                    <div class="form-control-icon">
+                                        <i class="fas fa-envelope form-icon"></i>
+                                        <input type="email" class="form-control" value="<?php echo htmlspecialchars($profile['email']); ?>" disabled style="opacity:0.6;">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label"><i class="fas fa-phone"></i>Phone Number</label>
+                                <div class="form-control-icon">
+                                    <i class="fas fa-phone form-icon"></i>
+                                    <input type="tel" name="phone" class="form-control" value="<?php echo htmlspecialchars($profile['phone'] ?? ''); ?>" placeholder="+91 9999999999">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Changes</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Password Tab -->
+            <div id="tab-password" class="tab-content">
+                <div class="card animate-slideUp">
+                    <div class="card-header"><h3><i class="fas fa-lock" style="color:var(--neon-cyan-lt);margin-right:0.5rem;"></i>Change Password</h3></div>
+                    <div class="card-body">
+                        <form method="POST">
+                            <input type="hidden" name="action" value="change_password">
+                            <div class="form-group">
+                                <label class="form-label"><i class="fas fa-key"></i>Current Password</label>
+                                <div class="form-control-icon">
+                                    <i class="fas fa-key form-icon"></i>
+                                    <input type="password" name="current_password" class="form-control" required placeholder="Your current password">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label"><i class="fas fa-lock"></i>New Password</label>
+                                <div class="form-control-icon">
+                                    <i class="fas fa-lock form-icon"></i>
+                                    <input type="password" name="new_password" class="form-control" required placeholder="Min. 6 characters">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label"><i class="fas fa-check"></i>Confirm New Password</label>
+                                <div class="form-control-icon">
+                                    <i class="fas fa-check form-icon"></i>
+                                    <input type="password" name="confirm_password" class="form-control" required placeholder="Re-enter new password">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-cyan"><i class="fas fa-shield-alt"></i> Update Password</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stats Tab -->
+            <div id="tab-stats" class="tab-content">
+                <div class="card animate-slideUp">
+                    <div class="card-header"><h3><i class="fas fa-chart-bar" style="color:var(--neon-green);margin-right:0.5rem;"></i>Activity Summary</h3></div>
+                    <div class="card-body">
+                        <div class="grid-3">
+                            <div style="text-align:center;padding:1.25rem;background:rgba(124,58,237,0.08);border-radius:var(--radius-md);border:1px solid rgba(124,58,237,0.15);">
+                                <i class="fas fa-question-circle" style="font-size:1.75rem;color:var(--neon-purple-lt);margin-bottom:0.5rem;"></i>
+                                <div style="font-size:1.5rem;font-weight:800;"><?php echo $total_q; ?></div>
+                                <div style="font-size:0.8rem;color:var(--text-muted);">Questions Asked</div>
+                            </div>
+                            <div style="text-align:center;padding:1.25rem;background:rgba(16,185,129,0.08);border-radius:var(--radius-md);border:1px solid rgba(16,185,129,0.15);">
+                                <i class="fas fa-bookmark" style="font-size:1.75rem;color:#6ee7b7;margin-bottom:0.5rem;"></i>
+                                <div style="font-size:1.5rem;font-weight:800;"><?php echo $bookmark_count; ?></div>
+                                <div style="font-size:0.8rem;color:var(--text-muted);">Bookmarks</div>
+                            </div>
+                            <div style="text-align:center;padding:1.25rem;background:rgba(245,158,11,0.08);border-radius:var(--radius-md);border:1px solid rgba(245,158,11,0.15);">
+                                <i class="fas fa-fire" style="font-size:1.75rem;color:#fcd34d;margin-bottom:0.5rem;"></i>
+                                <div style="font-size:1.5rem;font-weight:800;"><?php echo $profile['streak_days'] ?? 0; ?></div>
+                                <div style="font-size:0.8rem;color:var(--text-muted);">Day Streak</div>
+                            </div>
+                        </div>
+                        <div class="separator"></div>
+                        <div style="text-align:center;padding:1rem;">
+                            <a href="my_analytics.php" class="btn btn-green"><i class="fas fa-chart-line"></i> View Full Analytics</a>
+                            <a href="history.php" class="btn btn-outline" style="margin-left:0.5rem;"><i class="fas fa-history"></i> View History</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php include '../includes/footer.php'; ?>
+
+<script>
+function switchTab(id, btn) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + id).classList.add('active');
+    btn.classList.add('active');
+}
+</script>
 </body>
 </html>

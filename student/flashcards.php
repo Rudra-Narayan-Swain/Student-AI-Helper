@@ -3,142 +3,137 @@ require_once '../includes/auth.php';
 require_once '../includes/functions.php';
 require_once '../includes/db.php';
 requireLogin();
-if (isAdmin()) { header("Location: ../admin/dashboard.php"); exit(); }
 
-$userId = $_SESSION['user_id'];
-$cards = getUserFlashcards($userId);
-$dueCards = getFlashcardsForReview($userId);
-$categories = getCategories();
-$pageTitle = 'Flashcards - AI Learning Platform';
+$user_id = $_SESSION['user_id'];
 
-// Handle AI generation
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['generate'])) {
-    $subjectId = intval($_POST['subject_id']);
-    $topic = sanitizeInput($_POST['topic']);
-    $count = min(intval($_POST['count'] ?? 10), 20);
-    if ($subjectId && $topic) {
-        generateFlashcards($userId, $subjectId, $topic, $count);
-        header("Location: flashcards.php");
-        exit();
-    }
-}
+// Get flashcards
+$stmt = $conn->prepare("SELECT f.*, s.name as subject_name FROM flashcards f LEFT JOIN subjects s ON f.subject_id = s.id WHERE f.user_id = ? ORDER BY f.created_at DESC");
+$stmt->bind_param("i", $user_id);
+$stmt->execute();
+$flashcards = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
-// Handle manual creation
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_manual'])) {
-    $front = sanitizeInput($_POST['front']);
-    $back = sanitizeInput($_POST['back']);
-    $subId = intval($_POST['subject_id'] ?? 0) ?: null;
-    if ($front && $back) {
-        createFlashcard($userId, $subId, $front, $back);
-        header("Location: flashcards.php");
-        exit();
-    }
-}
+$pageTitle = 'Flashcards — AI Learning Platform';
 ?>
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <?php include '../includes/head.php'; ?>
-</head>
-<body class="bg-gray-50">
-    <?php include '../includes/student_nav.php'; ?>
+<head><?php include '../includes/head.php'; ?></head>
+<body>
+<?php include '../includes/student_nav.php'; ?>
 
-    <div class="container mx-auto px-4 py-8">
-        <div class="flex items-center justify-between mb-8">
-            <div>
-                <h2 class="text-3xl font-bold text-gray-800"><i class="fas fa-layer-group text-indigo-500 mr-2"></i>Flashcards</h2>
-                <p class="text-gray-600 mt-1"><?php echo count($cards); ?> cards total | <?php echo count($dueCards); ?> due for review</p>
-            </div>
-            <?php if (count($dueCards) > 0): ?>
-            <a href="flashcard_study.php?review=1" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg transition">
-                <i class="fas fa-play mr-1"></i>Review Due Cards (<?php echo count($dueCards); ?>)
-            </a>
-            <?php endif; ?>
+<div class="container main-content">
+    <div class="page-header">
+        <div>
+            <div class="breadcrumb"><a href="dashboard.php">Home</a><i class="fas fa-chevron-right"></i> Flashcards</div>
+            <h1>Flash<span>cards</span></h1>
         </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <!-- Cards List -->
-            <div class="lg:col-span-2">
-                <?php if (count($cards) > 0): ?>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <?php foreach (array_slice($cards, 0, 20) as $card): ?>
-                    <div class="bg-white rounded-xl shadow-md p-5 hover:shadow-lg transition">
-                        <div class="flex justify-between items-start mb-2">
-                            <span class="px-2 py-1 bg-indigo-100 text-indigo-700 text-xs rounded-full"><?php echo htmlspecialchars($card['subject_name'] ?? 'General'); ?></span>
-                            <span class="text-xs text-gray-400"><?php echo $card['review_count']; ?> reviews</span>
-                        </div>
-                        <p class="font-medium text-gray-800 mb-2"><?php echo htmlspecialchars(substr($card['front_text'], 0, 100)); ?></p>
-                        <p class="text-sm text-gray-500"><?php echo htmlspecialchars(substr($card['back_text'], 0, 80)); ?></p>
-                        <div class="mt-3 flex justify-between items-center">
-                            <span class="text-xs px-2 py-1 rounded-full <?php echo $card['difficulty'] === 'easy' ? 'bg-green-100 text-green-700' : ($card['difficulty'] === 'hard' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'); ?>"><?php echo ucfirst($card['difficulty']); ?></span>
-                            <a href="flashcard_study.php?subject_id=<?php echo $card['subject_id']; ?>" class="text-blue-500 hover:text-blue-700 text-sm">Study <i class="fas fa-arrow-right"></i></a>
-                        </div>
-                    </div>
-                    <?php endforeach; ?>
-                </div>
-                <?php else: ?>
-                <div class="text-center py-16 bg-white rounded-2xl shadow-lg">
-                    <i class="fas fa-layer-group text-gray-300 text-5xl mb-4"></i>
-                    <h3 class="text-xl font-bold text-gray-700 mb-2">No flashcards yet</h3>
-                    <p class="text-gray-500">Generate flashcards using AI or create them manually</p>
-                </div>
-                <?php endif; ?>
-            </div>
-
-            <!-- Sidebar -->
-            <div class="space-y-6">
-                <!-- AI Generate -->
-                <div class="bg-white rounded-2xl shadow-lg p-6">
-                    <h3 class="text-lg font-bold text-gray-800 mb-4"><i class="fas fa-magic text-purple-500 mr-2"></i>AI Generate</h3>
-                    <form method="POST">
-                        <input type="hidden" name="generate" value="1">
-                        <div class="mb-3">
-                            <select name="subject_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
-                                <option value="">Select Subject</option>
-                                <?php foreach ($categories as $cat): ?>
-                                <optgroup label="<?php echo htmlspecialchars($cat['name']); ?>">
-                                    <?php foreach (getSubjectsByCategory($cat['id']) as $sub): ?>
-                                    <option value="<?php echo $sub['id']; ?>"><?php echo htmlspecialchars($sub['name']); ?></option>
-                                    <?php endforeach; ?>
-                                </optgroup>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <input type="text" name="topic" placeholder="Topic (e.g., Organic Chemistry)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
-                        </div>
-                        <div class="mb-3">
-                            <select name="count" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                                <option value="5">5 cards</option>
-                                <option value="10" selected>10 cards</option>
-                                <option value="15">15 cards</option>
-                            </select>
-                        </div>
-                        <button type="submit" class="w-full bg-purple-500 hover:bg-purple-600 text-white py-2 rounded-lg text-sm transition">
-                            <i class="fas fa-robot mr-1"></i>Generate Cards
-                        </button>
-                    </form>
-                </div>
-
-                <!-- Manual Create -->
-                <div class="bg-white rounded-2xl shadow-lg p-6">
-                    <h3 class="text-lg font-bold text-gray-800 mb-4"><i class="fas fa-plus text-blue-500 mr-2"></i>Create Manually</h3>
-                    <form method="POST">
-                        <input type="hidden" name="create_manual" value="1">
-                        <div class="mb-3">
-                            <input type="text" name="front" placeholder="Front (Question/Term)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
-                        </div>
-                        <div class="mb-3">
-                            <textarea name="back" placeholder="Back (Answer/Definition)" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required></textarea>
-                        </div>
-                        <button type="submit" class="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-lg text-sm transition">
-                            <i class="fas fa-plus mr-1"></i>Add Card
-                        </button>
-                    </form>
-                </div>
-            </div>
+        <div style="display:flex;gap:0.75rem;">
+            <?php if (!empty($flashcards)): ?>
+            <a href="flashcard_study.php" class="btn btn-cyan"><i class="fas fa-graduation-cap"></i> Study Mode</a>
+            <?php endif; ?>
+            <button class="btn btn-primary" onclick="document.getElementById('createModal').classList.add('open')"><i class="fas fa-plus"></i> New Card</button>
         </div>
     </div>
-    <?php include '../includes/footer.php'; ?>
+
+    <!-- Stats row -->
+    <div class="grid-3 mb-3">
+        <div class="stat-card stat-purple"><div class="stat-icon"><i class="fas fa-layer-group"></i></div><div class="stat-value"><?php echo count($flashcards); ?></div><div class="stat-label">Total Cards</div></div>
+        <?php
+        $dueCnt = 0; $today = date('Y-m-d');
+        foreach ($flashcards as $fc) { if (!$fc['next_review'] || $fc['next_review'] <= $today) $dueCnt++; }
+        ?>
+        <div class="stat-card stat-orange"><div class="stat-icon"><i class="fas fa-clock"></i></div><div class="stat-value"><?php echo $dueCnt; ?></div><div class="stat-label">Due Today</div></div>
+        <div class="stat-card stat-green"><div class="stat-icon"><i class="fas fa-check-circle"></i></div><div class="stat-value"><?php echo count($flashcards) - $dueCnt; ?></div><div class="stat-label">Reviewed</div></div>
+    </div>
+
+    <?php if (!empty($flashcards)): ?>
+    <div class="grid-auto">
+        <?php foreach ($flashcards as $i => $fc):
+            $diffBadge = ['easy'=>'badge-green','medium'=>'badge-yellow','hard'=>'badge-pink'][$fc['difficulty']] ?? 'badge-purple';
+        ?>
+        <div class="card animate-slideUp" style="animation-delay:<?php echo ($i % 8)*0.04; ?>s;cursor:pointer;" onclick="flipCard(this)">
+            <div class="card-body" style="min-height:160px;display:flex;flex-direction:column;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:0.75rem;">
+                    <span class="badge <?php echo $diffBadge; ?>"><?php echo ucfirst($fc['difficulty']); ?></span>
+                    <?php if ($fc['subject_name']): ?><span style="font-size:0.75rem;color:var(--text-muted);"><?php echo htmlspecialchars($fc['subject_name']); ?></span><?php endif; ?>
+                </div>
+                <div class="flashcard-front" style="flex:1;">
+                    <div style="font-size:0.7rem;color:var(--neon-purple-lt);font-weight:600;letter-spacing:0.05em;margin-bottom:0.4rem;">QUESTION ▼ TAP TO FLIP</div>
+                    <p style="font-size:0.9rem;color:var(--text-primary);font-weight:600;"><?php echo htmlspecialchars($fc['front_text']); ?></p>
+                </div>
+                <div class="flashcard-back" style="display:none;flex:1;">
+                    <div style="font-size:0.7rem;color:var(--neon-green);font-weight:600;letter-spacing:0.05em;margin-bottom:0.4rem;">ANSWER ✓</div>
+                    <p style="font-size:0.875rem;color:#6ee7b7;"><?php echo htmlspecialchars($fc['back_text']); ?></p>
+                </div>
+                <div style="margin-top:auto;padding-top:0.75rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-size:0.75rem;color:var(--text-muted);"><i class="fas fa-redo"></i> <?php echo $fc['review_count']; ?>x reviewed</span>
+                    <span style="font-size:0.75rem;color:var(--text-muted);"><i class="fas fa-calendar"></i> <?php echo $fc['next_review'] ? date('M j',(int)strtotime($fc['next_review'])) : 'Now'; ?></span>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php else: ?>
+    <div class="card">
+        <div class="empty-state" style="padding:4rem 2rem;">
+            <i class="fas fa-layer-group" style="color:var(--neon-cyan-lt);opacity:0.4;"></i>
+            <p style="font-size:1rem;margin-bottom:1.5rem;">No flashcards yet. Create your first study card!</p>
+            <button class="btn btn-primary btn-lg" onclick="document.getElementById('createModal').classList.add('open')"><i class="fas fa-plus"></i> Create Flashcard</button>
+        </div>
+    </div>
+    <?php endif; ?>
+</div>
+
+<!-- Create Modal -->
+<div class="modal-overlay" id="createModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3><i class="fas fa-plus-circle" style="color:var(--neon-purple-lt);margin-right:0.5rem;"></i>New Flashcard</h3>
+            <button class="btn btn-ghost btn-sm btn-icon" onclick="document.getElementById('createModal').classList.remove('open')"><i class="fas fa-times"></i></button>
+        </div>
+        <form method="POST" action="flashcard_api.php">
+            <input type="hidden" name="action" value="create">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label"><i class="fas fa-question-circle"></i>Front (Question)</label>
+                    <textarea name="front_text" class="form-control" placeholder="Question or concept..." required style="min-height:80px;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label"><i class="fas fa-check-circle"></i>Back (Answer)</label>
+                    <textarea name="back_text" class="form-control" placeholder="Answer or explanation..." required style="min-height:80px;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label"><i class="fas fa-signal"></i>Difficulty</label>
+                    <select name="difficulty" class="form-control">
+                        <option value="easy">Easy 🟢</option>
+                        <option value="medium" selected>Medium 🟡</option>
+                        <option value="hard">Hard 🔴</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('createModal').classList.remove('open')">Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Create Card</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<?php include '../includes/footer.php'; ?>
+
+<script>
+function flipCard(card) {
+    const front = card.querySelector('.flashcard-front');
+    const back  = card.querySelector('.flashcard-back');
+    const isFlipped = back.style.display !== 'none';
+    if (isFlipped) {
+        back.style.display = 'none'; front.style.display = 'block';
+        card.style.background = 'var(--glass-bg)';
+    } else {
+        front.style.display = 'none'; back.style.display = 'block';
+        card.style.background = 'rgba(16,185,129,0.1)';
+        card.style.borderColor = 'rgba(16,185,129,0.3)';
+    }
+}
+</script>
 </body>
 </html>
